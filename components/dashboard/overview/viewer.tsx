@@ -19,6 +19,7 @@ import PayDueDialog from "../finances/payDueDialog";
 import { useState } from "react";
 import SendBulkMessagesDialog from "../common/SendBulkMessagesDialog";
 import { useTranslations } from "next-intl";
+import { FEATURES } from "@/lib/features";
 
 interface StatItem {
   value: number;
@@ -26,6 +27,7 @@ interface StatItem {
 }
 
 interface DashboardClientProps {
+  featureUsage: { feature: string; count: number }[];
   students: { id: number; name: string; sessionsRemaining: number | null }[];
   tutors: { id: number; name: string | null }[];
   costCenters: { id: number; title: string }[];
@@ -895,6 +897,39 @@ export default function DashboardClient(props: DashboardClientProps) {
           </div>
         </TabsContent>
       </Tabs>
+
+      {/* Feature Usage (this month) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">
+            استخدام الميزات (هذا الشهر)
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {props.featureUsage.length === 0 ? (
+            <p className="text-muted-foreground">لا توجد بيانات استخدام بعد</p>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+              {props.featureUsage.map((u) => {
+                const f = FEATURES[u.feature as keyof typeof FEATURES];
+                const Icon = f?.icon;
+                return (
+                  <div
+                    key={u.feature}
+                    className="flex items-center justify-between p-3 border rounded-lg"
+                  >
+                    <div>
+                      <p className="font-medium text-sm">{f?.labelAr ?? u.feature}</p>
+                      <p className="text-sm text-muted-foreground">{u.count}</p>
+                    </div>
+                    {Icon && <Icon className="h-5 w-5 text-muted-foreground" />}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <SendBulkMessagesDialog
         open={!!sendBulkMessages}

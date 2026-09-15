@@ -12,6 +12,7 @@ import {
   getAcademyStudentFinancialRows,
   getRemainingSessionsForStudents,
 } from "@/actions/studentFinances";
+import { getFeatureUsage } from "@/lib/featureUsage";
 
 export default async function DashboardPage() {
   const currentUser = await user();
@@ -497,6 +498,10 @@ export default async function DashboardPage() {
     <DashboardClient
       costCenters={costCenters}
       stats={stats}
+      featureUsage={(await getFeatureUsage(academyId)).map((u) => ({
+        feature: u.feature,
+        count: u.count,
+      }))}
       atRiskStudents={atRiskStudents}
       attendanceSheet={attendanceSheet}
       absentSessions={absentSessions}
