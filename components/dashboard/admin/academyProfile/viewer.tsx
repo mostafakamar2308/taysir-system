@@ -4,8 +4,28 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { updateAcademySchedulingSettings } from "@/actions/academySettings";
+import {
+  setAcademySubscription,
+  clearAcademySubscription,
+} from "@/actions/academy";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -16,9 +36,11 @@ import {
   Calendar,
   AlertCircle,
   Settings2,
+  Pencil,
 } from "lucide-react";
 import Link from "next/link";
 import { formatCurrency } from "@/lib/finances";
+import { FEATURES } from "@/lib/features";
 import dayjs from "@/lib/dayjs";
 
 interface AcademyProfileProps {
@@ -34,6 +56,7 @@ interface AcademyProfileProps {
     monthlyRevenue: number;
     monthlyExpenses: number;
     saasPlan: {
+      id: number | null;
       name: string;
       price: number;
       maxStudents: number;
@@ -44,6 +67,16 @@ interface AcademyProfileProps {
     saasPlanEndDate: Date | null;
   };
   academyId: number;
+  featureUsage: { feature: string; count: number }[];
+  saasPlans: {
+    id: number;
+    name: string;
+    dollarPrice: number;
+    egyptianPrice: number;
+    maxStudents: number;
+    maxTutors: number;
+    billingPeriod: number;
+  }[];
   canCreateSessions: boolean;
   canEditSessionTime: boolean;
 }
@@ -51,16 +84,75 @@ interface AcademyProfileProps {
 export default function AcademyProfileClient({
   academy,
   academyId,
+  featureUsage,
+  saasPlans,
   canCreateSessions,
   canEditSessionTime,
 }: AcademyProfileProps) {
   const { toast } = useToast();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [subDialog, setSubDialog] = useState(false);
+  const [subSaving, setSubSaving] = useState(false);
+  const [clearLoading, setClearLoading] = useState(false);
+  const [subForm, setSubForm] = useState({
+    saasPlanId: "",
+    startDate: "",
+    endDate: "",
+  });
   const isTrialActive =
     academy.saasPlanEndDate && dayjs().isBefore(dayjs(academy.saasPlanEndDate));
   const isExpired =
     academy.saasPlanEndDate && dayjs().isAfter(dayjs(academy.saasPlanEndDate));
+
+  const openSubDialog = () => {
+    setSubForm({
+      saasPlanId: String(academy.saasPlan?.id ?? ""),
+      startDate: dayjs(academy.saasPlanStartDate ?? new Date()).format(
+        "YYYY-MM-DD",
+      ),
+      endDate: dayjs(academy.saasPlanEndDate ?? new Date()).format(
+        "YYYY-MM-DD",
+      ),
+    });
+    setSubDialog(true);
+  };
+
+  const handleSubscribe = async () => {
+    if (!subForm.saasPlanId) return;
+    setSubSaving(true);
+    try {
+      const res = await setAcademySubscription(academyId, {
+        saasPlanId: parseInt(subForm.saasPlanId),
+        startDate: subForm.startDate,
+        endDate: subForm.endDate,
+      });
+      if (!res.ok) throw new Error(res.error);
+      setSubDialog(false);
+      toast({ title: "تم تحديث الاشتراك" });
+      router.refresh();
+    } catch (err) {
+      if (err instanceof Error)
+        toast({ title: "خطأ", description: err.message, variant: "destructive" });
+    } finally {
+      setSubSaving(false);
+    }
+  };
+
+  const handleClear = async () => {
+    setClearLoading(true);
+    try {
+      const res = await clearAcademySubscription(academyId);
+      if (!res.ok) throw new Error(res.error);
+      toast({ title: "تم إلغاء الاشتراك" });
+      router.refresh();
+    } catch (err) {
+      if (err instanceof Error)
+        toast({ title: "خطأ", description: err.message, variant: "destructive" });
+    } finally {
+      setClearLoading(false);
+    }
+  };
 
   const handleToggle = async (
     key: "tutorsCanCreateSessions" | "tutorsCanEditSessionTime",
@@ -173,10 +265,47 @@ export default function AcademyProfileClient({
         </Card>
       </div>
 
+      {/* Feature Usage */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">استخدام الميزات (هذا الشهر)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {featureUsage.length === 0 ? (
+            <p className="text-muted-foreground">
+              لا توجد بيانات استخدام لهذا الشهر
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              {featureUsage.map((u) => (
+                <div
+                  key={u.feature}
+                  className="flex items-center justify-between p-3 border rounded-lg"
+                >
+                  <div>
+                    <p className="font-medium">{featureLabel(u.feature)}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {u.count} عملية
+                    </p>
+                  </div>
+                  {featureIcon(u.feature)}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Admin & Plan */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">المشرف والخطة</CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base">المشرف والخطة</CardTitle>
+            <Button variant="outline" size="sm" onClick={openSubDialog}>
+              <Pencil className="h-4 w-4 ml-2" />
+              إدارة الاشتراك
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
@@ -275,6 +404,93 @@ export default function AcademyProfileClient({
           </div>
         </CardContent>
       </Card>
+
+      {/* Subscription management dialog */}
+      <Dialog open={subDialog} onOpenChange={setSubDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>إدارة الاشتراك</DialogTitle>
+            <DialogDescription>
+              حدد خطة الاشتراك وفترة التفعيل لهذه الأكاديمية
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4" dir="rtl">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">الخطة</label>
+              <Select
+                value={subForm.saasPlanId}
+                onValueChange={(v) => setSubForm({ ...subForm, saasPlanId: v })}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="اختر الخطة" />
+                </SelectTrigger>
+                <SelectContent>
+                  {saasPlans.map((p) => (
+                    <SelectItem key={p.id} value={String(p.id)}>
+                      {p.name} — {formatCurrency(p.egyptianPrice, "EGP")} /{" "}
+                      {p.billingPeriod} يوم
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">تاريخ البداية</label>
+                <Input
+                  type="date"
+                  value={subForm.startDate}
+                  onChange={(e) =>
+                    setSubForm({ ...subForm, startDate: e.target.value })
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">تاريخ الانتهاء</label>
+                <Input
+                  type="date"
+                  value={subForm.endDate}
+                  onChange={(e) =>
+                    setSubForm({ ...subForm, endDate: e.target.value })
+                  }
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            {academy.saasPlan && (
+              <Button
+                variant="destructive"
+                className="mr-auto"
+                disabled={clearLoading}
+                onClick={handleClear}
+              >
+                {clearLoading ? "جاري الإلغاء..." : "إلغاء الاشتراك"}
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setSubDialog(false)}>
+              إغلاق
+            </Button>
+            <Button
+              onClick={handleSubscribe}
+              disabled={subSaving || !subForm.saasPlanId || !subForm.startDate || !subForm.endDate}
+            >
+              {subSaving ? "جاري الحفظ..." : "حفظ"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+function featureLabel(feature: string): string {
+  return FEATURES[feature as keyof typeof FEATURES]?.labelAr ?? feature;
+}
+
+function featureIcon(feature: string) {
+  const Icon = FEATURES[feature as keyof typeof FEATURES]?.icon;
+  return Icon ? (
+    <Icon className="h-5 w-5 text-muted-foreground" />
+  ) : null;
 }

@@ -9,6 +9,13 @@ import { Role } from "@/types/user";
 import dayjs from "@/lib/dayjs";
 import { withResult, fail } from "@/lib/action-result";
 
+const setSubscriptionSchema = z.object({
+  saasPlanId: z.number().int().positive(),
+  startDate: z.string().min(1, "تاريخ البداية مطلوب"),
+  endDate: z.string().min(1, "تاريخ الانتهاء مطلوب"),
+  isFreeTrial: z.boolean().optional(),
+});
+
 const createAcademySchema = z.object({
   name: z.string().min(1),
   adminName: z.string().min(1),
@@ -132,4 +139,64 @@ export const deleteAcademy = withResult(async (id: number) => {
 
   await db.academy.delete({ where: { id } });
   revalidatePath("/ar/dashboard/admin/academies");
+});
+
+export const setAcademySubscription = withResult(
+  async (id: number, data: z.infer<typeof setSubscriptionSchema>) => {
+    const token = await getTokenFromCookie();
+    if (!token) return fail("غير مصرح");
+    const payload = verifyToken(token);
+    if (!payload || payload.role !== Role.SuperAdmin) return fail("غير مصرح");
+
+    const validated = setSubscriptionSchema.safeParse(data);
+    if (!validated.success) {
+      return fail(validated.error.issues[0]?.message ?? "بيانات غير صحيحة");
+    }
+
+    const start = dayjs(validated.data.startDate);
+    const end = dayjs(validated.data.endDate);
+    if (!start.isValid() || !end.isValid()) return fail("تاريخ غير صحيح");
+    if (end.isBefore(start)) return fail("تاريخ الانتهاء قبل تاريخ البداية");
+
+    const plan = await db.saasPlan.findUnique({
+      where: { id: validated.data.saasPlanId },
+    });
+    if (!plan) return fail("لا توجد خطة بهذا المعرف");
+
+    await db.academy.update({
+      where: { id },
+      data: {
+        saasPlanId: plan.id,
+        saasPlanStartDate: start.toDate(),
+        saasPlanEndDate: end.toDate(),
+        maxStudents: plan.maxStudents,
+        maxTutors: plan.maxTutors,
+      },
+    });
+
+    revalidatePath("/ar/dashboard/admin/academies");
+    revalidatePath(`/ar/dashboard/admin/academies/${id}`);
+    revalidatePath("/ar/dashboard/admin/subscriptions");
+    return { startDate: start.toISOString(), endDate: end.toISOString() };
+  },
+);
+
+export const clearAcademySubscription = withResult(async (id: number) => {
+  const token = await getTokenFromCookie();
+  if (!token) return fail("غير مصرح");
+  const payload = verifyToken(token);
+  if (!payload || payload.role !== Role.SuperAdmin) return fail("غير مصرح");
+
+  await db.academy.update({
+    where: { id },
+    data: {
+      saasPlanId: null,
+      saasPlanStartDate: null,
+      saasPlanEndDate: null,
+    },
+  });
+
+  revalidatePath("/ar/dashboard/admin/academies");
+  revalidatePath(`/ar/dashboard/admin/academies/${id}`);
+  revalidatePath("/ar/dashboard/admin/subscriptions");
 });

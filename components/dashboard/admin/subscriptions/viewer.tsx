@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
 import { Input } from "@/components/ui/input";
 import { AlertTriangle, Search, MessageSquare, DollarSign } from "lucide-react";
 import Link from "next/link";
@@ -31,6 +39,7 @@ interface AcademySaas {
   endDate: string | null;
   studentCount: number;
   tutorCount: number;
+  whatsappStatus: string;
 }
 
 interface PlanStat {
@@ -46,7 +55,6 @@ interface SaasSubscriptionsClientProps {
   academies: AcademySaas[];
   planStats: PlanStat[];
   mrr: number;
-  nearEnd: AcademySaas[];
   expired: AcademySaas[];
 }
 
@@ -55,12 +63,13 @@ export default function SaasSubscriptionsClient({
   planStats,
   mrr,
   expired,
-  nearEnd,
 }: SaasSubscriptionsClientProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "all" | "active" | "expired" | "nearEnd"
   >("all");
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
   const filtered = academies.filter((a) => {
     if (search && !a.name.toLowerCase().includes(search.toLowerCase()))
@@ -76,6 +85,13 @@ export default function SaasSubscriptionsClient({
     }
     return true;
   });
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPage(1);
+  }, [search, statusFilter]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   const getStatusBadge = (endDate: string | null) => {
     if (!endDate) return <Badge variant="outline">غير محدد</Badge>;
@@ -237,23 +253,25 @@ export default function SaasSubscriptionsClient({
                   <TableHead>الأكاديمية</TableHead>
                   <TableHead>المشرف</TableHead>
                   <TableHead>الخطة</TableHead>
+                  <TableHead>التواريخ</TableHead>
                   <TableHead>الاستخدام</TableHead>
+                  <TableHead>واتساب</TableHead>
                   <TableHead>الحالة</TableHead>
-                  <TableHead>تواصل</TableHead>
+                  <TableHead></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center py-8 text-muted-foreground"
-                    >
-                      لا توجد أكاديميات
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filtered.map((a) => {
+{paged.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={8}
+                        className="text-center py-8 text-muted-foreground"
+                      >
+                        لا توجد أكاديميات
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    paged.map((a) => {
                     const isOverStudents =
                       a.saasPlanMaxStudents &&
                       a.studentCount > a.saasPlanMaxStudents;
@@ -313,6 +331,29 @@ export default function SaasSubscriptionsClient({
                             </div>
                           </div>
                         </TableCell>
+                        <TableCell>
+                          {a.startDate && a.endDate ? (
+                            <div className="text-sm">
+                              <p dir="ltr">
+                                {dayjs(a.startDate).format("DD/MM/YYYY")} —
+                              </p>
+                              <p dir="ltr">
+                                {dayjs(a.endDate).format("DD/MM/YYYY")}
+                              </p>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {a.whatsappStatus === "connected" ? (
+                            <Badge className="bg-green-100 text-green-700">
+                              متصل
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline">غير متصل</Badge>
+                          )}
+                        </TableCell>
                         <TableCell>{getStatusBadge(a.endDate)}</TableCell>
                         <TableCell>
                           {a.adminPhone && (
@@ -339,6 +380,42 @@ export default function SaasSubscriptionsClient({
           </div>
         </CardContent>
       </Card>
+
+      {filtered.length > pageSize && (
+        <Pagination>
+          <PaginationContent>
+            <PaginationItem>
+              <PaginationPrevious
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className={
+                  page <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"
+                }
+              />
+            </PaginationItem>
+            {Array.from({ length: pageCount }, (_, i) => i + 1)
+              .filter((p) => p === 1 || p === pageCount || Math.abs(p - page) <= 1)
+              .map((p) => (
+                <PaginationItem key={p}>
+                  <PaginationLink
+                    isActive={p === page}
+                    onClick={() => setPage(p)}
+                    className="cursor-pointer"
+                  >
+                    {p}
+                  </PaginationLink>
+                </PaginationItem>
+              ))}
+            <PaginationItem>
+              <PaginationNext
+                onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                className={
+                  page >= pageCount ? "pointer-events-none opacity-50" : "cursor-pointer"
+                }
+              />
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
+      )}
     </div>
   );
 }

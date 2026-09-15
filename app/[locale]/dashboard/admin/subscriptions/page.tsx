@@ -39,6 +39,7 @@ export default async function SaasSubscriptionsPage() {
     endDate: a.saasPlanEndDate?.toISOString() || null,
     studentCount: a._count.students,
     tutorCount: a._count.tutors,
+    whatsappStatus: a.whatsappConnectionStatus || "disconnected",
   }));
 
   // Compute summary stats
@@ -75,13 +76,6 @@ export default async function SaasSubscriptionsPage() {
     return sum;
   }, 0);
 
-  // Academies near end (within 7 days)
-  const nearEnd = transformed.filter((a) => {
-    if (!a.endDate) return false;
-    const daysLeft = dayjs(a.endDate).diff(dayjs(), "day");
-    return daysLeft >= 0 && daysLeft <= 7;
-  });
-
   // Expired academies
   const expired = transformed.filter((a) => {
     if (!a.endDate) return false;
@@ -93,7 +87,6 @@ export default async function SaasSubscriptionsPage() {
       academies={transformed}
       planStats={planStats}
       mrr={mrr}
-      nearEnd={nearEnd}
       expired={expired}
     />
   );
