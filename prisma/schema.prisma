@@ -98,6 +98,7 @@ model Academy {
   chatRooms        ChatRoom[]
   groupChatRooms   GroupChatRoom[]
   academySettings  AcademySettings?
+  featureUsages    FeatureUsage[]
 }
 
 model AcademySettings {
@@ -913,4 +914,20 @@ model HomeworkSolution {
   updatedAt DateTime @updatedAt
 
   @@unique([assignmentId, participantId])
+}
+
+model FeatureUsage {
+  id        Int     @id @default(autoincrement())
+  academyId Int
+  academy   Academy @relation(fields: [academyId], references: [id])
+  feature   String
+  count     Int     @default(1)
+  period    String  // YYYY-MM
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([academyId, feature, period])
+  @@index([academyId])
+  @@index([feature, period])
 }

@@ -7,6 +7,7 @@ import {
   getCurrentSupervisor,
 } from "@/lib/supervisor";
 import { withResult, fail } from "@/lib/action-result";
+import { trackFeature } from "@/lib/featureUsage";
 
 export const upsertSessionReportBySupervisor = withResult(async (
   participantId: number,
@@ -27,6 +28,7 @@ export const upsertSessionReportBySupervisor = withResult(async (
       include: {
         session: {
           select: {
+            academyId: true,
             supervisorId: true,
             tutor: { select: { defaultSupervisorId: true } },
           },
@@ -45,4 +47,5 @@ export const upsertSessionReportBySupervisor = withResult(async (
     revalidatePath("/ar/dashboard/supervisor/sessions");
     revalidatePath("/ar/dashboard/supervisor");
     revalidatePath("/ar/dashboard/supervisor/reports");
+    await trackFeature(participant.session.academyId, "report_submitted", 1);
 });

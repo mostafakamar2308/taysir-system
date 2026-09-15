@@ -8,6 +8,7 @@ import { SubscriptionStatus } from "@/types/subscription";
 import { PaymentStatus } from "@/types/payment";
 import { markStudentSubscribed } from "@/lib/studentStatus";
 import { Prisma } from "@/generated/prisma/client";
+import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
 
 async function ensureAdmin() {
@@ -238,6 +239,7 @@ export const createGroup = withResult(async (formData: FormData) => {
     );
   });
 
+  await trackFeature(academyId, "group_created", 1);
   revalidatePath("/ar/dashboard/groups");
 });
 

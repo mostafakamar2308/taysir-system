@@ -7,6 +7,7 @@ import { Role } from "@/types/user";
 import { uploadFile } from "@/lib/uploadFile";
 import { unlink } from "fs/promises";
 import { withResult, fail } from "@/lib/action-result";
+import { trackFeature } from "@/lib/featureUsage";
 import { sendSingleMessage } from "./tutor/sendMessage";
 import { sendPushNotification } from "@/lib/notifications";
 
@@ -170,6 +171,7 @@ export const createStudentReport = withResult(
 
     revalidatePath(`/ar/dashboard/students/${student.id}`);
     revalidatePath("/ar/dashboard/student");
+    await trackFeature(student.academyId, "report_submitted", 1);
     return report;
   },
 );

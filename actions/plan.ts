@@ -7,6 +7,7 @@ import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { withResult, fail } from "@/lib/action-result";
 import { PaymentStatus } from "@/types/payment";
 import { SubscriptionStatus } from "@/types/subscription";
+import { trackFeature } from "@/lib/featureUsage";
 
 const planSchema = z.object({
   title: z.string().min(1, "العنوان مطلوب"),
@@ -38,6 +39,7 @@ export const createPlan = withResult(async (formData: FormData) => {
 
   await db.plan.create({ data: validated.data });
 
+  await trackFeature(validated.data.academyId, "plan_created", 1);
   revalidatePath("/ar/dashboard/plans");
 });
 

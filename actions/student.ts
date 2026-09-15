@@ -11,6 +11,7 @@ import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { withResult, fail, ActionError } from "@/lib/action-result";
 import db from "@/lib/prisma";
 import { getSessionStatus } from "@/lib/session";
+import { trackFeature } from "@/lib/featureUsage";
 import { markStudentSubscribed } from "@/lib/studentStatus";
 import { PaymentStatus } from "@/types/payment";
 import { StudentStatus } from "@/types/student";
@@ -561,6 +562,7 @@ export const createStudent = withResult(async (input: CreateStudentInput) => {
 
   revalidatePath("/ar/dashboard/students");
   revalidatePath("/ar/dashboard/groups");
+  await trackFeature(academyId, "student_created", 1);
 });
 
 // Schema for student fields (tutor is managed via group memberships)

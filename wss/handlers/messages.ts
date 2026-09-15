@@ -1,6 +1,7 @@
 import { dayjs } from "@/lib/dayjs";
 import { sendPushNotification } from "@/lib/notifications";
 import prisma from "@/lib/prisma";
+import { trackFeature } from "@/lib/featureUsage";
 import { WssHandler } from "@/wss/handlers/base";
 import {
   ClientEvent,
@@ -94,6 +95,8 @@ export class Messages extends WssHandler {
         message,
         refId: refId || undefined,
       });
+
+      await trackFeature(room.academyId, "chat_message_sent", 1);
     } catch (err) {
       console.error(err);
     }
@@ -156,6 +159,8 @@ export class Messages extends WssHandler {
       message,
       refId: refId || undefined,
     });
+
+    await trackFeature(room.academyId, "chat_message_sent", 1);
   }
 
   // ---- Update Message ----

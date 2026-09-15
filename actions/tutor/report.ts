@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import dayjs from "@/lib/dayjs";
 import { sendSingleMessage } from "./sendMessage";
+import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
 import { markTutorAttended } from "@/lib/tutorAttendance";
 
@@ -72,5 +73,6 @@ ${data.nextGoals ? `أهداف الحصة القادمة: ${data.nextGoals}` : "
 
     revalidatePath("/ar/dashboard/tutor/sessions");
     revalidatePath("/ar/dashboard/tutor");
+    await trackFeature(participant.session.academyId, "report_submitted", 1);
   },
 );

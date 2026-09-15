@@ -17,6 +17,7 @@ import { user } from "@/lib/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { getAcademySchedulingSettings } from "@/lib/academySettings";
 import { getRemainingSessionsForStudents } from "./studentFinances";
+import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
 
 async function getRemainingSessionsMap(
@@ -339,6 +340,7 @@ export const createSession = withResult(async (input: CreateSessionInput) => {
 
   revalidatePath("/ar/dashboard/sessions");
   revalidatePath("/ar/dashboard/tutor/sessions");
+  await trackFeature(currentUser.academyId, "session_created", 1);
   return { ...session, warnings };
 });
 
@@ -927,6 +929,7 @@ export const createMultipleSessions = withResult(
     revalidatePath("/ar/dashboard/sessions");
     revalidatePath("/ar/dashboard/tutor/sessions");
     revalidatePath("/ar/dashboard/supervisor/sessions");
+    await trackFeature(currentUser.academyId, "session_created", result.created.length);
     return result;
   },
 );

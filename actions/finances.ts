@@ -10,6 +10,7 @@ import { Role } from "@/types/user";
 import { user } from "@/lib/auth";
 import { withResult, fail } from "@/lib/action-result";
 import { loadAcademyStudentFinancialRows } from "@/lib/studentFinancesLoader";
+import { trackFeature } from "@/lib/featureUsage";
 
 // ---------- Helpers ----------
 async function getConversionMap(academyId: number) {
@@ -1102,6 +1103,7 @@ export const createRevenueForSubscription = withResult(
     });
 
     revalidatePath("/ar/dashboard");
+    await trackFeature(sub.groupStudent.group.academyId, "revenue_added", 1);
     return revenue;
   },
 );

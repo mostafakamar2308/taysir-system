@@ -6,6 +6,7 @@ import dayjs from "@/lib/dayjs";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { user } from "@/lib/auth";
+import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
 
 const expenseSchema = z.object({
@@ -53,6 +54,7 @@ export const createExpense = withResult(async (formData: FormData) => {
     data: { ...validated.data, academyId: currentUser.academyId! },
   });
 
+  await trackFeature(currentUser.academyId!, "expense_added", 1);
   revalidatePath("/ar/dashboard/finances");
 });
 

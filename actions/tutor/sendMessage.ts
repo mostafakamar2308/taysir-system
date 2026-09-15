@@ -3,6 +3,7 @@
 import db from "@/lib/prisma";
 import { whatsappQueue } from "@/lib/queue/whatsappQueue";
 import { user } from "@/lib/auth";
+import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
 
 export const sendSingleMessage = withResult(
@@ -47,6 +48,7 @@ export const sendSingleMessage = withResult(
       messageLogId: log.id,
     });
 
+    await trackFeature(academy.id, "whatsapp_message_sent", 1);
     return { success: true, jobId: job.id, logId: log.id };
   },
 );

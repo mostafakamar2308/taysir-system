@@ -8,6 +8,7 @@ import { Role } from "@/types/user";
 import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { getSessionStatus } from "@/lib/session";
 import dayjs from "@/lib/dayjs";
+import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
 
 const createTutorSchema = z.object({
@@ -107,6 +108,7 @@ export const createTutor = withResult(async (formData: FormData) => {
   });
 
   revalidatePath("/ar/dashboard/tutors");
+  await trackFeature(payload.academyId, "tutor_created", 1);
 });
 
 export const updateTutor = withResult(async (id: number, formData: FormData) => {
