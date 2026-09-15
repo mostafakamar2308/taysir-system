@@ -1032,6 +1032,7 @@
       "subscriptions": "Subscriptions",
       "currencySettings": "Currency Settings",
       "chat": "Chat",
+      "whatsappMessages": "WhatsApp Messages",
       "students": "Students",
       "tutors": "Tutors",
       "supervisors": "Supervisors",
@@ -1052,7 +1053,9 @@
       "myProfile": "My Profile",
       "zoomSettings": "Zoom Settings",
       "groups": "Groups",
-      "reportsQuality": "Reports & Quality"
+      "reportsQuality": "Reports & Quality",
+      "saasPlans": "SaaS Plans",
+      "featureUsage": "Feature Usage"
     },
     "switchToEnglish": "English",
     "switchToArabic": "العربية",

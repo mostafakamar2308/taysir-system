@@ -1039,6 +1039,7 @@
       "subscriptions": "الاشتراكات",
       "currencySettings": "إعدادات العملات",
       "chat": "المحادثات",
+      "whatsappMessages": "رسائل الواتس اب",
       "students": "الطلاب",
       "tutors": "المعلمين",
       "supervisors": "المشرفين",
@@ -1059,7 +1060,9 @@
       "myProfile": "ملفي الشخصي",
       "zoomSettings": "إعدادات الزوم",
       "groups": "المجموعات",
-      "reportsQuality": "التقارير والجودة"
+      "reportsQuality": "التقارير والجودة",
+      "saasPlans": "خطط النظام",
+      "featureUsage": "مؤشرات الاستخدام"
     },
     "switchToEnglish": "English",
     "switchToArabic": "العربية",

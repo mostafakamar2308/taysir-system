@@ -55,6 +55,21 @@ export const getSidebarGroups = (role: number, locale: string = "ar") => {
             icon: Users,
           },
           {
+            titleKey: "items.saasPlans",
+            url: `/${locale}/dashboard/admin/plans`,
+            icon: FileText,
+          },
+          {
+            titleKey: "items.featureUsage",
+            url: `/${locale}/dashboard/admin/usage`,
+            icon: BarChart3,
+          },
+          {
+            titleKey: "items.whatsappMessages",
+            url: `/${locale}/dashboard/admin/wa-messages`,
+            icon: Phone,
+          },
+          {
             titleKey: "items.currencySettings",
             url: `/${locale}/dashboard/admin/currencies`,
             icon: DollarSign,
@@ -78,6 +93,11 @@ export const getSidebarGroups = (role: number, locale: string = "ar") => {
             titleKey: "items.chat",
             url: `/${locale}/dashboard/chat`,
             icon: MessageSquare,
+          },
+          {
+            titleKey: "items.whatsappMessages",
+            url: `/${locale}/dashboard/wa-messages`,
+            icon: Phone,
           },
         ],
       },
