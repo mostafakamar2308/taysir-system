@@ -25,6 +25,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { User, Camera, Lock, Save } from "lucide-react";
 import { updateProfile } from "@/actions/user";
+import NotificationSettingsCard from "@/components/dashboard/settings/notifications-card";
 
 // Options (could be moved to a shared file)
 const timezoneOptions = [
@@ -222,6 +223,9 @@ export default function ProfileClient({ user }: { user: User }) {
           </Link>
         </CardContent>
       </Card>
+
+      {/* Browser push opt-in */}
+      <NotificationSettingsCard />
     </div>
   );
 }
