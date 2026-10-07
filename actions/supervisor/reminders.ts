@@ -89,22 +89,20 @@ async function loadSessionForReminder(sessionId: number) {
   return { supervisor, session };
 }
 
-function assertWhatsappReady(
+function isWhatsappReady(
   session: ReminderSession,
-): asserts session is ReminderSession & {
+): session is ReminderSession & {
   academy: { whatsappInstanceName: string };
 } {
-  if (
-    session.academy.whatsappConnectionStatus !== "connected" ||
-    !session.academy.whatsappInstanceName
-  ) {
-    return fail("واتساب غير متصل");
-  }
+  return (
+    session.academy.whatsappConnectionStatus === "connected" &&
+    !!session.academy.whatsappInstanceName
+  );
 }
 
 export const sendSessionReminder = withResult(async (sessionId: number) => {
   const { session } = await loadSessionForReminder(sessionId);
-  assertWhatsappReady(session);
+  if (!isWhatsappReady(session)) return fail("واتساب غير متصل");
 
   const instanceName = session.academy.whatsappInstanceName;
   const startTimeStr = dayjs
@@ -145,7 +143,7 @@ export const sendSessionReminder = withResult(async (sessionId: number) => {
 
 export const sendZoomLink = withResult(async (sessionId: number) => {
   const { session } = await loadSessionForReminder(sessionId);
-  assertWhatsappReady(session);
+  if (!isWhatsappReady(session)) return fail("واتساب غير متصل");
 
   if (!session.zoomUrl) return fail("لا يوجد رابط زووم لهذه الحصة");
 
@@ -182,7 +180,7 @@ export const sendZoomLink = withResult(async (sessionId: number) => {
 
 export const sendReportReminder = withResult(async (sessionId: number) => {
   const { session } = await loadSessionForReminder(sessionId);
-  assertWhatsappReady(session);
+  if (!isWhatsappReady(session)) return fail("واتساب غير متصل");
 
   if (!session.tutor.user.phone) return fail("لا يوجد رقم هاتف للمعلم");
 
