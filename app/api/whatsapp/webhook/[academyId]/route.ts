@@ -24,13 +24,16 @@ export async function POST(
     }
 
     switch (event) {
-      case "QRCODE_UPDATED":
+      case "QRCODE_UPDATED": {
         // TODO: Push the new QR
         console.log(`QR code updated for academy ${academyId}`);
         break;
+      }
 
-      case "MESSAGES_UPDATE":
-        const messageId = body.data.key.id;
+      case "MESSAGES_UPDATE": {
+        const messageId = body.data?.key?.id;
+        if (!messageId) break;
+
         const updateData: Record<string, Date | string> = {};
         if (body.data.status === "DELIVERY_ACK")
           updateData.deliveredAt = new Date();
@@ -44,8 +47,10 @@ export async function POST(
           where: { messageId, academyId },
           data: updateData,
         });
+        break;
+      }
 
-      case "CONNECTION_UPDATE":
+      case "CONNECTION_UPDATE": {
         const state = body.data?.state;
         let status = "disconnected";
         if (state === "open") status = "connected";
@@ -64,9 +69,29 @@ export async function POST(
           },
         });
         break;
+      }
 
-      case "MESSAGES_UPSERT":
+      case "MESSAGES_UPSERT": {
         const messageData = body.data;
+        if (!messageData?.key?.id) break;
+
+        // Idempotency guard: Evolution can redeliver the same event on retry.
+        // `messageId` is nullable with no compound unique, so check-then-create
+        // rather than upsert (avoids a schema migration just for this).
+        const existing = await db.whatsAppMessage.findFirst({
+          where: { academyId, messageId: messageData.key.id },
+          select: { id: true },
+        });
+        if (existing) break;
+
+        // Evolution sends a unix-seconds timestamp, but it is not guaranteed to be
+        // present. Fall back to now rather than building an Invalid Date, which
+        // would make Prisma reject the write and return 500 to Evolution.
+        const rawTs = Number.parseInt(messageData.messageTimestamp, 10);
+        const sentAt = Number.isFinite(rawTs)
+          ? new Date(rawTs * 1000)
+          : new Date();
+
         await db.whatsAppMessage.create({
           data: {
             academyId,
@@ -77,10 +102,11 @@ export async function POST(
               messageData.message?.conversation ||
               messageData.message?.extendedTextMessage?.text,
             status: "delivered",
-            sentAt: new Date(parseInt(messageData.messageTimestamp) * 1000),
+            sentAt,
           },
         });
         break;
+      }
     }
 
     return NextResponse.json({ success: true });
