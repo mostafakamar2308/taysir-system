@@ -230,6 +230,7 @@ export async function cleanupWorld(w: TestWorld): Promise<void> {
     await db.tutor.deleteMany({ where: { academyId } });
     await db.supervisor.deleteMany({ where: { academyId } });
     await db.admin.deleteMany({ where: { academyId } });
+    await db.featureUsage.deleteMany({ where: { academyId } });
     await db.academySettings.deleteMany({ where: { academyId } });
     await db.academy.update({
       where: { id: academyId },
