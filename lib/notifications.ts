@@ -15,17 +15,37 @@ export async function sendPushNotification(
     where: { userId },
   });
 
-  const notifications = subscriptions.map((sub) => {
-    return webpush
-      .sendNotification(
+  const results = await Promise.allSettled(
+    subscriptions.map((sub) =>
+      webpush.sendNotification(
         {
           endpoint: sub.endpoint,
           keys: { p256dh: sub.p256dh, auth: sub.auth },
         },
         JSON.stringify(payload),
-      )
-      .catch((err) => console.error("Push error:", err));
+      ),
+    ),
+  );
+
+  // A 404/410 means the browser dropped the subscription for good. Those rows
+  // would otherwise linger forever and make every future send retry a dead
+  // endpoint, so prune them as soon as we observe the failure.
+  const deadEndpoints: string[] = [];
+
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      const statusCode = (result.reason as { statusCode?: number })?.statusCode;
+      if (statusCode === 404 || statusCode === 410) {
+        deadEndpoints.push(subscriptions[index].endpoint);
+        return;
+      }
+      console.error("Push error:", result.reason);
+    }
   });
 
-  await Promise.all(notifications);
+  if (deadEndpoints.length > 0) {
+    await db.pushSubscription.deleteMany({
+      where: { userId, endpoint: { in: deadEndpoints } },
+    });
+  }
 }

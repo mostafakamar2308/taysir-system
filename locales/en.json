@@ -190,8 +190,8 @@
         "description": "An automatic reminder system that prompts teachers to prepare detailed performance reports immediately after sessions to document the student's learning journey with zero administrative effort."
       },
       {
-        "title": "Direct & Secure Zoom Integration",
-        "description": "Automatically generates session links upon scheduling. Direct links are hidden and appear only as buttons inside the platform to protect your academy's privacy."
+        "title": "Online Session Links",
+        "description": "Attach your meeting link to a session, or set one fixed link per teacher, and it appears as a join button inside the platform. Session reminders can also send that link to students automatically."
       }
     ]
   },
@@ -708,9 +708,9 @@
       "now": "Now"
     },
     "zoomAlert": {
-      "title": "Connect your Zoom account",
-      "description": "Please go to account settings to connect your Zoom account.",
-      "link": "Connect Zoom"
+      "title": "Add your Zoom link",
+      "description": "Add your meeting link in settings so students can join your sessions from inside the platform.",
+      "link": "Add Link"
     },
     "pendingAlert": {
       "title": "Pending Actions",
@@ -780,15 +780,15 @@
   "ZoomSettings": {
     "title": "Zoom Settings",
     "errorTitle": "Zoom Linking Error",
-    "cardTitle": "Connection Status",
+    "cardTitle": "Your Meeting Link",
     "statusLabel": "Status:",
-    "statusConnected": "Connected",
-    "statusDisconnected": "Disconnected",
-    "connectedDescription": "Your Zoom account is currently linked. You can unlink it if you wish to connect another account.",
-    "disconnectedDescription": "You haven't linked a Zoom account yet. Connect to automatically create Zoom links for your sessions.",
-    "connectButton": "Link Zoom Account",
+    "statusConnected": "Link set",
+    "statusDisconnected": "No link",
+    "connectedDescription": "Your meeting link is set. It is shown to students as a join button inside the platform.",
+    "disconnectedDescription": "You haven't added a meeting link yet. Add your Zoom link so students can join your sessions.",
+    "connectButton": "Save Meeting Link",
     "unlinkButton": "Unlink",
-    "helpText": "When linked, Zoom meeting links will be automatically generated for new sessions.",
+    "helpText": "Students join from a button inside the platform. You can also send the link to students through session reminders.",
     "missing_code": "Authorization code not received from Zoom. Please try again.",
     "zoom_auth_failed": "Failed to exchange token with Zoom. Please verify your app settings and try again.",
     "zoom_user_fetch_failed": "Account linked but could not retrieve user info from Zoom. Please try again.",
