@@ -6,7 +6,15 @@ import { WssHandlers } from "./wss/handlers";
 
 const WS_PORT = parseInt(process.env.WS_PORT || "3001", 10);
 
-const httpServer = createServer();
+const httpServer = createServer((req, res) => {
+  if (req.url === "/health") {
+    res.writeHead(200, { "Content-Type": "text/plain" });
+    res.end("ok");
+    return;
+  }
+  res.writeHead(404);
+  res.end();
+});
 
 const io = new Server(httpServer, {
   cors: {

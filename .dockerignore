@@ -8,6 +8,10 @@ generated
 # local data / secrets
 uploads
 exports
+backups
+certbot
+nginx
+postgres-init
 .env
 .env.*
 !.env.example
@@ -27,6 +31,7 @@ remotion
 agents
 coverage
 tests
+scripts
 *.md
 next-env.d.ts
 *.tsbuildinfo
