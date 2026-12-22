@@ -3,16 +3,19 @@ import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Search, Users, Lock } from "lucide-react";
+import { Search, Users, Lock, Plus } from "lucide-react";
 import { Role } from "@/types/user";
 import { RoomKind } from "@/wss/types";
 import type { ChatRoom } from "./chatLayout";
+import { canCreateChat } from "./chatUtils";
 
 interface Props {
   chats: ChatRoom[];
-  selectedChatId: number | null;
+  selectedChat: { id: number; kind: RoomKind } | null;
   onSelect: (id: number, kind: RoomKind) => void;
+  onNewChat?: () => void;
   currentUser: {
     id: number;
     email: string;
@@ -24,66 +27,113 @@ interface Props {
   };
 }
 
+type ChatFilter =
+  | "all"
+  | "group"
+  | "private"
+  | "admin"
+  | "supervisor"
+  | "tutor"
+  | "student";
+
+const FILTER_LABEL_KEYS: Record<ChatFilter, string> = {
+  all: "filterAll",
+  group: "filterGroups",
+  private: "filterPrivate",
+  admin: "filterAdmins",
+  supervisor: "filterSupervisors",
+  tutor: "filterTutors",
+  student: "filterStudents",
+};
+
+const FILTER_ROLES: Partial<Record<ChatFilter, number>> = {
+  admin: Role.Admin,
+  supervisor: Role.Supervisor,
+  tutor: Role.Tutor,
+  student: Role.Student,
+};
+
+function getFiltersForRole(role: number): ChatFilter[] {
+  if (role === Role.Student) {
+    return ["all", "group", "private"];
+  }
+  if (role === Role.Tutor) {
+    return ["all", "supervisor", "group", "private", "student", "admin"];
+  }
+  if (role === Role.Supervisor) {
+    return ["all", "tutor", "group", "private", "student", "admin"];
+  }
+  if (role === Role.Admin) {
+    return ["all", "supervisor", "tutor", "group", "private", "student"];
+  }
+  return ["all"];
+}
+
 export function ChatList({
   chats,
-  selectedChatId,
+  selectedChat,
   onSelect,
+  onNewChat,
   currentUser,
 }: Props) {
   const t = useTranslations("Chat");
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"all" | "tutor" | "student">(
-    "all",
-  );
+  const [roleFilter, setRoleFilter] = useState<ChatFilter>("all");
 
-  const isStaff = currentUser.role === Role.Admin || currentUser.role === Role.Supervisor;
+  const roleFilters = getFiltersForRole(currentUser.role);
+  const canCreate = canCreateChat(currentUser.role);
 
   const filteredChats = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
     return chats.filter((chat) => {
-      const tutorName = chat.tutor.name?.toLowerCase() || "";
-      const studentName = chat.student?.name?.toLowerCase() || "";
-      const groupName = chat.groupTitle?.toLowerCase() || "";
-      const query = search.toLowerCase();
-
       const matchesSearch =
-        !search ||
-        tutorName.includes(query) ||
-        studentName.includes(query) ||
-        groupName.includes(query);
+        !query ||
+        chat.title.toLowerCase().includes(query) ||
+        chat.participants.some((participant) =>
+          participant.name?.toLowerCase().includes(query),
+        );
 
-      const matchesRole =
+      const filterRole = FILTER_ROLES[roleFilter];
+      const matchesFilter =
         roleFilter === "all" ||
-        (roleFilter === "tutor" && currentUser.role !== Role.Tutor) ||
-        (roleFilter === "student" && currentUser.role !== Role.Student);
+        (roleFilter === "group" && chat.kind === "group") ||
+        (roleFilter === "private" && chat.kind === "direct") ||
+        (filterRole !== undefined &&
+          chat.participants.some(
+            (participant) => participant.role === filterRole,
+          ));
 
-      return matchesSearch && matchesRole;
+      return matchesSearch && matchesFilter;
     });
-  }, [chats, search, roleFilter, currentUser.role]);
-
-  const isStudent = currentUser.role === Role.Student;
+  }, [chats, search, roleFilter]);
 
   const displayTitle = (chat: ChatRoom): string => {
-    if (chat.kind === "group") return chat.groupTitle || t("unknown");
-    if (isStaff) {
-      const tutorName = chat.tutor.name || t("unknown");
-      const studentName = chat.student?.name || t("unknown");
-      return `${tutorName} ${t("with")} ${studentName}`;
+    if (chat.kind === "group") return chat.title || t("unknown");
+    const isParticipant = chat.participants.some(
+      (participant) => participant.id === currentUser.id,
+    );
+    if (isParticipant) {
+      const other = chat.participants.find(
+        (participant) => participant.id !== currentUser.id,
+      );
+      return other?.name || t("unknown");
     }
     return (
-      currentUser.role === Role.Tutor || currentUser.role === Role.Admin
-        ? chat.student?.name
-        : chat.tutor.name
-    ) || t("unknown");
+      chat.participants
+        .map((participant) => participant.name || t("unknown"))
+        .join(` ${t("with")} `) || t("unknown")
+    );
   };
 
   const displayAvatar = (chat: ChatRoom) => {
     if (chat.kind === "group") {
-      return { src: null as string | null, name: chat.groupTitle || "?" };
+      return { src: null as string | null, name: chat.title || "?" };
     }
     const user =
-      currentUser.role === Role.Tutor || isStaff
-        ? chat.student
-        : chat.tutor;
+      chat.participants.find(
+        (participant) => participant.id !== currentUser.id,
+      ) ?? chat.participants[0];
     return { src: user?.imageUrl || null, name: user?.name || "?" };
   };
 
@@ -101,7 +151,21 @@ export function ChatList({
   return (
     <div className="flex flex-col h-full w-full">
       <div className="p-4 border-b border-border">
-        <h2 className="font-semibold mb-3">{t("title")}</h2>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="font-semibold">{t("title")}</h2>
+          {canCreate && onNewChat && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onNewChat}
+              className="gap-1"
+            >
+              <Plus className="h-4 w-4" />
+              {t("newChat")}
+            </Button>
+          )}
+        </div>
         <div className="space-y-2">
           <div className="relative">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -112,41 +176,30 @@ export function ChatList({
               className="pl-8"
             />
           </div>
-          {!isStudent && (
-            <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {roleFilters.map((filter) => (
               <Badge
-                variant={roleFilter === "all" ? "default" : "outline"}
+                key={filter}
+                variant={roleFilter === filter ? "default" : "outline"}
                 className="cursor-pointer"
-                onClick={() => setRoleFilter("all")}
+                onClick={() => setRoleFilter(filter)}
               >
-                {t("filterAll")}
+                {t(FILTER_LABEL_KEYS[filter])}
               </Badge>
-              {currentUser.role === Role.Tutor ? null : (
-                <Badge
-                  variant={roleFilter === "tutor" ? "default" : "outline"}
-                  className="cursor-pointer"
-                  onClick={() => setRoleFilter("tutor")}
-                >
-                  {t("filterTutors")}
-                </Badge>
-              )}
-              {currentUser.role === Role.Student ? null : (
-                <Badge
-                  variant={roleFilter === "student" ? "default" : "outline"}
-                  className="cursor-pointer"
-                  onClick={() => setRoleFilter("student")}
-                >
-                  {t("filterStudents")}
-                </Badge>
-              )}
-            </div>
-          )}
+            ))}
+          </div>
         </div>
       </div>
       <div className="flex-1 overflow-y-auto">
+        {filteredChats.length === 0 && (
+          <div className="p-6 text-center text-sm text-muted-foreground">
+            {t("noChatsFound")}
+          </div>
+        )}
         {filteredChats.map((chat) => {
           const avatar = displayAvatar(chat);
-          const isSelected = selectedChatId === chat.id;
+          const isSelected =
+            selectedChat?.id === chat.id && selectedChat.kind === chat.kind;
           const unread = isUnread(chat);
 
           return (
@@ -186,7 +239,7 @@ export function ChatList({
                 </div>
                 {chat.kind === "group" && (
                   <div className="text-xs text-muted-foreground">
-                    {t("memberCount", { count: chat.members?.length ?? 0 })}
+                    {t("memberCount", { count: chat.participants.length })}
                   </div>
                 )}
                 <div className="text-muted-foreground w-full">

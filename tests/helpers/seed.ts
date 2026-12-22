@@ -219,6 +219,8 @@ export async function seed(): Promise<TestWorld> {
 export async function cleanupWorld(w: TestWorld): Promise<void> {
   const { academyId, currencyId } = w;
   try {
+    await db.chatRoom.deleteMany({ where: { academyId } });
+    await db.groupChatRoom.deleteMany({ where: { academyId } });
     await db.timeExtensionRequest.deleteMany({
       where: { session: { academyId } },
     });

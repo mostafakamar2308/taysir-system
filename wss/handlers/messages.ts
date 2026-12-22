@@ -63,8 +63,8 @@ export class Messages extends WssHandler {
       }
 
       const isMember =
-        room.tutorUserId === userId ||
-        room.studentUserId === userId ||
+        room.participant1Id === userId ||
+        room.participant2Id === userId ||
         (await this.isAcademyStaff(room.academyId));
 
       if (!isMember) {
@@ -97,8 +97,15 @@ export class Messages extends WssHandler {
         },
       });
 
+      await prisma.chatRoom.update({
+        where: { id: roomId },
+        data: { updatedAt: new Date() },
+      });
+
       const recipientUserId =
-        room.tutorUserId === userId ? room.studentUserId : room.tutorUserId;
+        room.participant1Id === userId
+          ? room.participant2Id
+          : room.participant1Id;
       if (recipientUserId !== userId) {
         sendPushNotification(recipientUserId, {
           title: "New message from " + message.sender.name,
@@ -173,10 +180,11 @@ export class Messages extends WssHandler {
       where: { roomId, active: true },
       select: { userId: true },
     });
+    const roomTitle = room.title?.trim() || room.group?.title || "Chat";
     for (const m of members) {
       if (m.userId === userId) continue;
       sendPushNotification(m.userId, {
-        title: `${room.group.title}: ${message.sender.name}`,
+        title: `${roomTitle}: ${message.sender.name}`,
         body: text.length > 50 ? text.substring(0, 47) + "..." : text,
         url: `/ar/dashboard/chat?room=${roomId}&kind=group`,
       }).catch(console.error);
@@ -351,8 +359,8 @@ export class Messages extends WssHandler {
       if (!room) return;
 
       const isMember =
-        room.tutorUserId === this.user.id ||
-        room.studentUserId === this.user.id ||
+        room.participant1Id === this.user.id ||
+        room.participant2Id === this.user.id ||
         (await this.isAcademyStaff(room.academyId));
 
       if (!isMember) {
@@ -522,7 +530,9 @@ export class Messages extends WssHandler {
 
     const room = await prisma.chatRoom.findUnique({ where: { id: roomId } });
     if (!room) return false;
-    if (room.tutorUserId === userId || room.studentUserId === userId) return true;
+    if (room.participant1Id === userId || room.participant2Id === userId) {
+      return true;
+    }
     return this.isAcademyStaff(room.academyId);
   }
 

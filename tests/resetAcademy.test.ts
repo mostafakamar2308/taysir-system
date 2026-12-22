@@ -4,6 +4,7 @@ import { seed, cleanupWorld, addSubscription, isoFuture } from "./helpers/seed";
 import type { TestWorld } from "./helpers/seed";
 import { academyCounts, resetAcademy } from "@/lib/resetAcademy";
 import { Role } from "@/types/user";
+import { privateRoomPairFields } from "@/lib/chat";
 
 const makeName = (label: string) => `${label}-${Date.now()}-${Math.random()}`;
 
@@ -94,8 +95,7 @@ describe("resetAcademy", () => {
     // Private tutor<->student chat
     const cr = await db.chatRoom.create({
       data: {
-        tutorUserId: w.tutor.userId,
-        studentUserId: w.student1UserId,
+        ...privateRoomPairFields(w.tutor.userId, w.student1UserId),
         academyId: w.academyId,
       },
     });

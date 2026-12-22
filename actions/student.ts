@@ -28,6 +28,10 @@ import { z } from "zod";
 import bcrypt from "bcrypt";
 import { Prisma } from "@/generated/prisma/client";
 import { uniqueViolationField } from "@/lib/prisma-error";
+import {
+  privateRoomPairFields,
+  upsertPrivateChatRoom,
+} from "@/lib/chat";
 
 const usernameField = z
   .string()
@@ -297,20 +301,13 @@ async function setStudentTutor(
     );
     await deactivatePrivateMemberships(tx, student.id, groupId);
 
-    await tx.chatRoom.upsert({
-      where: {
-        tutorUserId_studentUserId: {
-          tutorUserId: tutor.userId,
-          studentUserId: student.userId,
-        },
-      },
-      create: {
-        tutorUserId: tutor.userId,
-        studentUserId: student.userId,
-        academyId,
-      },
-      update: { isClosed: false },
-    });
+    await upsertPrivateChatRoom(
+      tx,
+      academyId,
+      tutor.userId,
+      student.userId,
+      { isClosed: false },
+    );
   } else {
     const affectedTutorUserIds = await deactivatePrivateMemberships(
       tx,
@@ -319,8 +316,9 @@ async function setStudentTutor(
     if (affectedTutorUserIds.length > 0) {
       await tx.chatRoom.updateMany({
         where: {
-          studentUserId: student.userId,
-          tutorUserId: { in: affectedTutorUserIds },
+          OR: affectedTutorUserIds.map((tutorUserId) =>
+            privateRoomPairFields(student.userId, tutorUserId),
+          ),
           isClosed: false,
         },
         data: { isClosed: true },
@@ -456,20 +454,13 @@ export const createStudent = withResult(async (input: CreateStudentInput) => {
               user.name ?? "",
             );
             tutorUserId = tutor.userId;
-            await tx.chatRoom.upsert({
-              where: {
-                tutorUserId_studentUserId: {
-                  tutorUserId: tutor.userId,
-                  studentUserId: user.id,
-                },
-              },
-              create: {
-                tutorUserId: tutor.userId,
-                studentUserId: user.id,
-                academyId,
-              },
-              update: { isClosed: false },
-            });
+            await upsertPrivateChatRoom(
+              tx,
+              academyId,
+              tutor.userId,
+              user.id,
+              { isClosed: false },
+            );
           }
 
           // Membership

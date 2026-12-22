@@ -8,6 +8,7 @@ import { StudentStatus } from "@/types/student";
 import { SubscriptionStatus } from "@/types/subscription";
 import { Role } from "@/types/user";
 import bcrypt from "bcrypt";
+import { orderedParticipantPair } from "@/lib/chat";
 import { faker } from "@faker-js/faker/locale/ar";
 
 // ============================================================================
@@ -2845,7 +2846,7 @@ async function createExtras(
   );
   const rooms = new Map<
     string,
-    { tutorUserId: number; studentUserId: number }
+    { participant1Id: number; participant2Id: number }
   >();
 
   const tutorByGroup = new Map<number, TutorRecord>();
@@ -2863,33 +2864,35 @@ async function createExtras(
   for (const m of activeMemberships) {
     const tutor = tutorByGroup.get(m.groupId);
     if (!tutor) continue;
-    const key = `${tutor.userId}:${students[m.studentIdx].userId}`;
+    const [participant1Id, participant2Id] = orderedParticipantPair(
+      tutor.userId,
+      students[m.studentIdx].userId,
+    );
+    const key = `${participant1Id}:${participant2Id}`;
     if (rooms.has(key)) continue;
-    rooms.set(key, {
-      tutorUserId: tutor.userId,
-      studentUserId: students[m.studentIdx].userId,
-    });
+    rooms.set(key, { participant1Id, participant2Id });
   }
 
   for (const [key, room] of rooms) {
     const roomRec = await db.chatRoom.upsert({
       where: {
-        tutorUserId_studentUserId: {
-          tutorUserId: room.tutorUserId,
-          studentUserId: room.studentUserId,
+        participant1Id_participant2Id: {
+          participant1Id: room.participant1Id,
+          participant2Id: room.participant2Id,
         },
       },
       update: {},
       create: {
-        tutorUserId: room.tutorUserId,
-        studentUserId: room.studentUserId,
+        participant1Id: room.participant1Id,
+        participant2Id: room.participant2Id,
         academyId: base.academy.id,
       },
     });
     const messageCount = randomInt(4, 12);
     const messages = [];
     for (let i = 0; i < messageCount; i++) {
-      const senderId = i % 2 === 0 ? room.tutorUserId : room.studentUserId;
+      const senderId =
+        i % 2 === 0 ? room.participant1Id : room.participant2Id;
       const createdAt = NOW.subtract(randomInt(1, 30), "day").add(
         randomInt(0, 20),
         "hour",

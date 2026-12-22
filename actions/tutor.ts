@@ -10,6 +10,7 @@ import { getSessionStatus } from "@/lib/session";
 import dayjs from "@/lib/dayjs";
 import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
+import { ensurePrivateChatRoom } from "@/lib/chat";
 
 const createTutorSchema = z.object({
   name: z.string().min(1, "الاسم مطلوب"),
@@ -105,6 +106,19 @@ export const createTutor = withResult(async (formData: FormData) => {
         },
       },
     });
+
+    const admin = await tx.admin.findUnique({
+      where: { academyId: payload.academyId! },
+      select: { userId: true },
+    });
+    if (admin) {
+      await ensurePrivateChatRoom(
+        tx,
+        payload.academyId!,
+        user.id,
+        admin.userId,
+      );
+    }
   });
 
   revalidatePath("/ar/dashboard/tutors");

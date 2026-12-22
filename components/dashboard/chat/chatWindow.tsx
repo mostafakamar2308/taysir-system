@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import type { ChatRoom } from "./chatLayout";
+import { chatRoleKey } from "./chatUtils";
 
 interface Props {
   roomId: number;
@@ -70,10 +71,15 @@ export function ChatWindow({
     setRoomClosed,
   } = useChat({ roomId, kind, userId, userRole: currentUser.role });
 
-  const isStaff = currentUser.role === Role.Admin || currentUser.role === Role.Supervisor;
   const isAdmin = currentUser.role === Role.Admin;
   const isClosed = chat.isClosed;
   const isGroup = kind === "group";
+  const isParticipant = chat.participants.some(
+    (participant) => participant.id === userId,
+  );
+  const otherParticipant = isParticipant
+    ? chat.participants.find((participant) => participant.id !== userId)
+    : null;
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
 
@@ -100,16 +106,12 @@ export function ChatWindow({
   };
 
   const headerTitle = (() => {
-    if (isGroup) return chat.groupTitle || t("unknown");
-    if (isStaff) {
-      const tutorName = chat.tutor.name || t("unknown");
-      const studentName = chat.student?.name || t("unknown");
-      return `${tutorName} ${t("with")} ${studentName}`;
-    }
+    if (isGroup) return chat.title || t("unknown");
+    if (isParticipant) return otherParticipant?.name || t("unknown");
     return (
-      (currentUser.role === Role.Tutor || isStaff
-        ? chat.student?.name
-        : chat.tutor.name) || t("unknown")
+      chat.participants
+        .map((participant) => participant.name || t("unknown"))
+        .join(` ${t("with")} `) || t("unknown")
     );
   })();
 
@@ -118,13 +120,10 @@ export function ChatWindow({
       return {
         group: true as const,
         src: null as string | null,
-        name: chat.groupTitle || "?",
+        name: chat.title || "?",
       };
     }
-    const user =
-      currentUser.role === Role.Tutor || isStaff
-        ? chat.student
-        : chat.tutor;
+    const user = isParticipant ? otherParticipant : chat.participants[0];
     return {
       group: false as const,
       src: user?.imageUrl || null,
@@ -132,7 +131,15 @@ export function ChatWindow({
     };
   })();
 
-  const otherUserRole = isGroup ? "group" : "student";
+  const directBadge = (() => {
+    if (isGroup) {
+      return t("memberCount", { count: chat.participants.length });
+    }
+    if (isParticipant && otherParticipant) {
+      return t(`roles.${chatRoleKey(otherParticipant.role)}`);
+    }
+    return t("filterPrivate");
+  })();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -171,9 +178,7 @@ export function ChatWindow({
           <div className="font-semibold">{headerTitle}</div>
           <div className="flex gap-2 items-center">
             <Badge variant="outline" className="text-xs">
-              {isGroup
-                ? t("memberCount", { count: chat.members?.length ?? 0 })
-                : t(`roles.${otherUserRole}`)}
+              {directBadge}
             </Badge>
             {isClosed && (
               <Badge variant="destructive" className="text-xs gap-1">

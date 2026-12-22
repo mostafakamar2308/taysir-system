@@ -66,7 +66,7 @@ export class Connection extends WssHandler {
 
     const room = await db.chatRoom.findUnique({ where: { id: roomId } });
     if (!room) return false;
-    if (room.tutorUserId === userId || room.studentUserId === userId) {
+    if (room.participant1Id === userId || room.participant2Id === userId) {
       return true;
     }
     return this.isAcademyStaff(room.academyId);

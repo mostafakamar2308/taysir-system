@@ -2,8 +2,23 @@
 import { user } from "@/lib/auth";
 import db from "@/lib/prisma";
 import { Role } from "@/types/user";
-import { FullChatMessage } from "@/wss/types";
 import { withResult, fail } from "@/lib/action-result";
+import {
+  buildDefaultGroupTitle,
+  ensurePrivateChatRoom,
+  findExactGroupRoom,
+  getStaffAcademyId,
+  groupRoomInclude,
+  isAcademyStaff,
+  lockGroupMemberSet,
+  normalizeGroupRoom,
+  normalizePrivateRoom,
+  privateRoomInclude,
+  privateRoomPairFields,
+  upsertPrivateChatRoom,
+} from "@/lib/chat";
+import type { ChatAccount, ChatRoomView } from "@/types/chat";
+import { z } from "zod";
 
 export const getChatMessages = withResult(async (roomId: number) => {
   const currentUser = await user();
@@ -15,10 +30,9 @@ export const getChatMessages = withResult(async (roomId: number) => {
   if (!room) return fail("غرفة المحادثة غير موجودة");
 
   const isParticipant =
-    room.tutorUserId === currentUser.id ||
-    room.studentUserId === currentUser.id ||
-    currentUser.role === Role.Admin ||
-    currentUser.role === Role.Supervisor;
+    room.participant1Id === currentUser.id ||
+    room.participant2Id === currentUser.id ||
+    (await isAcademyStaff(room.academyId, currentUser.id));
   if (!isParticipant) return fail("غير مصرح");
 
   return await db.chatMessage.findMany({
@@ -44,8 +58,8 @@ export const getGroupChatMessages = withResult(async (roomId: number) => {
   const membership = await db.groupChatMember.findFirst({
     where: { roomId, userId: currentUser.id, active: true },
   });
-  const isAdmin = await isAcademyStaff(room.academyId, currentUser.id);
-  if (!membership && !isAdmin) return fail("غير مصرح");
+  const staff = await isAcademyStaff(room.academyId, currentUser.id);
+  if (!membership && !staff) return fail("غير مصرح");
 
   return await db.groupChatMessage.findMany({
     where: { roomId, isDeleted: false },
@@ -57,18 +71,6 @@ export const getGroupChatMessages = withResult(async (roomId: number) => {
     },
   });
 });
-
-async function isAcademyStaff(academyId: number, userId: number) {
-  const admin = await db.admin.findUnique({ where: { userId } });
-  if (admin && admin.academyId === academyId) return true;
-  const supervisor = await db.supervisor.findUnique({ where: { userId } });
-  if (supervisor && supervisor.academyId === academyId) return true;
-  return false;
-}
-
-const messageInclude = {
-  sender: { select: { id: true, name: true, imageUrl: true, role: true } },
-} as const;
 
 export const getChatsForUser = withResult(
   async (userId: number, role: number) => {
@@ -93,117 +95,278 @@ export const getChatsForUser = withResult(
         },
       });
 
-      if (!student || student.groupMemberships.length === 0) return [];
+      if (!student) return [];
 
-      // Deduplicate by tutor userId
-      const uniqueTutors = new Map<
-        number,
-        (typeof student.groupMemberships)[0]["group"]["currentTutor"]
-      >();
+      const uniqueTutorUserIds = new Set<number>();
       for (const membership of student.groupMemberships) {
-        const tutor = membership.group.currentTutor;
-        if (!uniqueTutors.has(tutor.userId)) {
-          uniqueTutors.set(tutor.userId, tutor);
-        }
+        uniqueTutorUserIds.add(membership.group.currentTutor.userId);
+      }
+      for (const tutorUserId of uniqueTutorUserIds) {
+        await ensurePrivateChatRoom(
+          db,
+          student.academyId,
+          tutorUserId,
+          userId,
+        );
       }
 
-      const directChats = await Promise.all(
-        Array.from(uniqueTutors.values()).map(async (tutor) => {
-          return db.chatRoom.upsert({
-            where: {
-              tutorUserId_studentUserId: {
-                tutorUserId: tutor.userId,
-                studentUserId: userId, // student's user ID
-              },
-            },
-            update: {},
-            create: {
-              tutorUserId: tutor.userId,
-              studentUserId: userId,
-              academyId: student.academyId,
-            },
-            include: {
-              tutor: {
-                select: { id: true, name: true, imageUrl: true },
-              },
-              student: {
-                select: { id: true, name: true, imageUrl: true },
-              },
-              messages: {
-                take: 1,
-                orderBy: { createdAt: "desc" },
-                include: { sender: true },
-              },
-            },
-          });
-        }),
-      );
+      const directChats = await db.chatRoom.findMany({
+        where: {
+          academyId: student.academyId,
+          OR: [{ participant1Id: userId }, { participant2Id: userId }],
+        },
+        include: privateRoomInclude,
+      });
 
       const groupChats = await getGroupChatRoomsForStudent(userId);
 
-      const normalized = [
-        ...directChats.map((c) => normalizeDirect(c)),
+      return sortByUpdatedAt([
+        ...directChats.map(normalizePrivateRoom),
         ...groupChats,
-      ];
-      return sortByUpdatedAt(normalized);
+      ]);
     }
 
-    // Tutor branch
     if (role === Role.Tutor) {
-      const tutor = await db.tutor.findUnique({ where: { userId } });
+      const tutor = await db.tutor.findUnique({
+        where: { userId },
+        select: { academyId: true },
+      });
       if (!tutor) return [];
+
       const directChats = await db.chatRoom.findMany({
-        where: { tutorUserId: userId },
-        include: {
-          student: { select: { id: true, name: true, imageUrl: true } },
-          tutor: { select: { id: true, name: true, imageUrl: true } },
-          messages: {
-            take: 1,
-            orderBy: { createdAt: "desc" },
-            include: { sender: true },
-          },
+        where: {
+          academyId: tutor.academyId,
+          OR: [{ participant1Id: userId }, { participant2Id: userId }],
         },
+        include: privateRoomInclude,
       });
 
       const groupChats = await getGroupChatRoomsForUser(userId);
 
-      const normalized = [
-        ...directChats.map((c) => normalizeDirect(c)),
+      return sortByUpdatedAt([
+        ...directChats.map(normalizePrivateRoom),
         ...groupChats,
-      ];
-      return sortByUpdatedAt(normalized);
+      ]);
     }
 
-    // Admin/Supervisor branch
     if (role === Role.Admin || role === Role.Supervisor) {
-      const admin = await db.admin.findUnique({ where: { userId } });
-      const supervisor = await db.supervisor.findUnique({ where: { userId } });
-      const academyId = admin?.academyId || supervisor?.academyId;
+      const academyId = await getStaffAcademyId(userId, role);
       if (!academyId) return [];
 
       const directChats = await db.chatRoom.findMany({
         where: { academyId },
-        include: {
-          student: { select: { id: true, name: true, imageUrl: true } },
-          tutor: { select: { id: true, name: true, imageUrl: true } },
-          messages: {
-            take: 1,
-            orderBy: { createdAt: "desc" },
-            include: { sender: true },
-          },
-        },
+        include: privateRoomInclude,
       });
 
-      const groupChats = await getGroupChatRoomsForAcademy(academyId);
+      const groupChats = await getGroupChatRoomsForAcademy(academyId, userId);
 
-      const normalized = [
-        ...directChats.map((c) => normalizeDirect(c)),
+      return sortByUpdatedAt([
+        ...directChats.map(normalizePrivateRoom),
         ...groupChats,
-      ];
-      return sortByUpdatedAt(normalized);
+      ]);
     }
 
     return [];
+  },
+);
+
+const searchQuerySchema = z.string().trim().max(100).optional().default("");
+
+export const searchChatAccounts = withResult(async (query: string) => {
+  const currentUser = await user();
+  if (!currentUser) return fail("غير مصرح");
+
+  const academyId = await getStaffAcademyId(
+    currentUser.id,
+    currentUser.role,
+  );
+  if (!academyId) return fail("غير مصرح");
+
+  const parsedQuery = searchQuerySchema.safeParse(query);
+  const q = parsedQuery.success ? parsedQuery.data : "";
+  const academyRoleFilter = [
+    { admin: { academyId } },
+    { supervisor: { academyId } },
+    { tutor: { academyId } },
+    { student: { academyId } },
+  ];
+
+  const users = await db.user.findMany({
+    where: {
+      id: { not: currentUser.id },
+      role: {
+        in: [Role.Admin, Role.Supervisor, Role.Tutor, Role.Student],
+      },
+      AND: [
+        { OR: academyRoleFilter },
+        ...(q
+          ? [
+              {
+                OR: [
+                  { name: { contains: q, mode: "insensitive" as const } },
+                  {
+                    username: {
+                      contains: q,
+                      mode: "insensitive" as const,
+                    },
+                  },
+                ],
+              },
+            ]
+          : []),
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      username: true,
+      role: true,
+      phone: true,
+      student: {
+        select: {
+          groupMemberships: {
+            where: { active: true, group: { active: true } },
+            select: { group: { select: { title: true } } },
+          },
+        },
+      },
+    },
+    orderBy: [{ role: "asc" }, { name: "asc" }],
+    take: 30,
+  });
+
+  const accounts: ChatAccount[] = users.map((account) => ({
+    id: account.id,
+    name: account.name,
+    username: account.username,
+    role: account.role,
+    phone: account.role === Role.Tutor ? account.phone : null,
+    groups:
+      account.role === Role.Student
+        ? (account.student?.groupMemberships.map(
+            (membership) => membership.group.title,
+          ) ?? [])
+        : [],
+  }));
+
+  return accounts;
+});
+
+const createChatRoomSchema = z.object({
+  userIds: z.array(z.number().int().positive()).min(1),
+  title: z.string().trim().max(120).optional().nullable(),
+});
+
+export const createChatRoom = withResult(
+  async (input: { userIds: number[]; title?: string | null }) => {
+    const currentUser = await user();
+    if (!currentUser) return fail("غير مصرح");
+
+    const academyId = await getStaffAcademyId(
+      currentUser.id,
+      currentUser.role,
+    );
+    if (!academyId) return fail("غير مصرح");
+
+    const parsed = createChatRoomSchema.safeParse(input);
+    if (!parsed.success) {
+      return fail(parsed.error.issues[0]?.message ?? "بيانات غير صحيحة");
+    }
+
+    const selectedIds = Array.from(
+      new Set(parsed.data.userIds.filter((id) => id !== currentUser.id)),
+    );
+    if (selectedIds.length === 0) {
+      return fail("اختر حساباً واحداً على الأقل");
+    }
+
+    const accounts = await db.user.findMany({
+      where: {
+        id: { in: selectedIds },
+        role: {
+          in: [Role.Admin, Role.Supervisor, Role.Tutor, Role.Student],
+        },
+        OR: [
+          { admin: { academyId } },
+          { supervisor: { academyId } },
+          { tutor: { academyId } },
+          { student: { academyId } },
+        ],
+      },
+      select: { id: true, name: true },
+    });
+    if (accounts.length !== selectedIds.length) {
+      return fail("أحد الحسابات غير موجود في الأكاديمية");
+    }
+
+    if (selectedIds.length === 1) {
+      const result = await db.$transaction(async (tx) => {
+        const pair = privateRoomPairFields(
+          currentUser.id,
+          selectedIds[0],
+        );
+        const existing = await tx.chatRoom.findUnique({
+          where: { participant1Id_participant2Id: pair },
+          select: { id: true },
+        });
+        const room = await upsertPrivateChatRoom(
+          tx,
+          academyId,
+          currentUser.id,
+          selectedIds[0],
+        );
+        return { id: room.id, existed: Boolean(existing) };
+      });
+
+      const room = await db.chatRoom.findUniqueOrThrow({
+        where: { id: result.id },
+        include: privateRoomInclude,
+      });
+
+      return {
+        room: normalizePrivateRoom(room),
+        existed: result.existed,
+      };
+    }
+
+    const allMemberIds = [currentUser.id, ...selectedIds];
+    const created = await db.$transaction(async (tx) => {
+      await lockGroupMemberSet(tx, academyId, allMemberIds);
+      const existing = await findExactGroupRoom(
+        tx,
+        academyId,
+        allMemberIds,
+      );
+      if (existing) return { id: existing.id, existed: true };
+
+      const title =
+        parsed.data.title ||
+        buildDefaultGroupTitle([
+          currentUser.name,
+          ...accounts.map((account) => account.name),
+        ]);
+      const room = await tx.groupChatRoom.create({
+        data: {
+          academyId,
+          title,
+          members: {
+            create: allMemberIds.map((userId) => ({ userId })),
+          },
+        },
+        select: { id: true },
+      });
+      return { id: room.id, existed: false };
+    });
+
+    const room = await db.groupChatRoom.findUniqueOrThrow({
+      where: { id: created.id },
+      include: groupRoomInclude,
+    });
+
+    return {
+      room: normalizeGroupRoom(room, currentUser.id),
+      existed: created.existed,
+    };
   },
 );
 
@@ -221,165 +384,37 @@ async function getGroupChatRoomsForStudent(userId: number) {
       academyId: student.academyId,
       members: { some: { userId, active: true } },
     },
-    include: {
-      group: {
-        select: {
-          id: true,
-          title: true,
-          currentTutor: {
-            select: {
-              user: { select: { id: true, name: true, imageUrl: true } },
-            },
-          },
-        },
-      },
-      members: {
-        where: { active: true },
-        include: {
-          user: { select: { id: true, name: true, imageUrl: true } },
-        },
-      },
-      messages: {
-        take: 1,
-        orderBy: { createdAt: "desc" },
-        include: messageInclude,
-      },
-    },
+    include: groupRoomInclude,
     orderBy: { updatedAt: "desc" },
   });
 
-  return rooms.map((r) => normalizeGroup(r, userId));
+  return rooms.map((room) => normalizeGroupRoom(room, userId));
 }
 
 async function getGroupChatRoomsForUser(userId: number) {
   const rooms = await db.groupChatRoom.findMany({
     where: { members: { some: { userId, active: true } } },
-    include: {
-      group: {
-        select: {
-          id: true,
-          title: true,
-          currentTutor: {
-            select: {
-              user: { select: { id: true, name: true, imageUrl: true } },
-            },
-          },
-        },
-      },
-      members: {
-        where: { active: true },
-        include: { user: { select: { id: true, name: true, imageUrl: true } } },
-      },
-      messages: {
-        take: 1,
-        orderBy: { createdAt: "desc" },
-        include: messageInclude,
-      },
-    },
+    include: groupRoomInclude,
     orderBy: { updatedAt: "desc" },
   });
 
-  return rooms.map((r) => normalizeGroup(r, userId));
+  return rooms.map((room) => normalizeGroupRoom(room, userId));
 }
 
-async function getGroupChatRoomsForAcademy(academyId: number) {
+async function getGroupChatRoomsForAcademy(
+  academyId: number,
+  viewerUserId: number,
+) {
   const rooms = await db.groupChatRoom.findMany({
     where: { academyId },
-    include: {
-      group: {
-        select: {
-          id: true,
-          title: true,
-          currentTutor: {
-            select: {
-              user: { select: { id: true, name: true, imageUrl: true } },
-            },
-          },
-        },
-      },
-      members: {
-        where: { active: true },
-        include: {
-          user: { select: { id: true, name: true, imageUrl: true } },
-        },
-      },
-      messages: {
-        take: 1,
-        orderBy: { createdAt: "desc" },
-        include: messageInclude,
-      },
-    },
+    include: groupRoomInclude,
     orderBy: { updatedAt: "desc" },
   });
 
-  return rooms.map((r) => normalizeGroup(r, null));
+  return rooms.map((room) => normalizeGroupRoom(room, viewerUserId));
 }
 
-// ---------- Normalizers ----------
-
-type DirectRoom = {
-  id: number;
-  tutor: { id: number; name: string | null; imageUrl: string | null };
-  student: { id: number; name: string | null; imageUrl: string | null };
-  messages: { sender?: { id?: number; name?: string | null } }[];
-  isClosed: boolean;
-  updatedAt: Date;
-};
-
-function normalizeDirect(c: DirectRoom) {
-  return {
-    id: c.id,
-    kind: "direct" as const,
-    tutor: c.tutor,
-    student: c.student,
-    groupTitle: null as string | null,
-    members: null as null,
-    messages: c.messages as unknown as FullChatMessage[],
-    isClosed: c.isClosed,
-    updatedAt: c.updatedAt,
-  };
-}
-
-type GroupRoom = {
-  id: number;
-  group: {
-    id: number;
-    title: string;
-    currentTutor: {
-      user: { id: number; name: string | null; imageUrl: string | null };
-    };
-  };
-  members: {
-    user: { id: number; name: string | null; imageUrl: string | null };
-    lastReadMessageId: number | null;
-  }[];
-  messages: FullChatMessage[];
-  isClosed: boolean;
-  updatedAt: Date;
-};
-
-function normalizeGroup(r: GroupRoom, userId: number | null) {
-  const me = r.members.find((m) => m.user.id === userId);
-  return {
-    id: r.id,
-    kind: "group" as const,
-    tutor: {
-      id: r.group.currentTutor.user.id,
-      name: r.group.currentTutor.user.name,
-      imageUrl: r.group.currentTutor.user.imageUrl,
-    },
-    student: null,
-    groupId: r.group.id,
-    groupTitle: r.group.title,
-    members: r.members.map((m) => m.user),
-    lastReadMessageId: me?.lastReadMessageId ?? null,
-    messages: r.messages as unknown as FullChatMessage[],
-    isClosed: r.isClosed,
-    updatedAt: r.updatedAt,
-  };
-}
-
-function sortByUpdatedAt<T extends { updatedAt: Date }>(items: T[]) {
+function sortByUpdatedAt(items: ChatRoomView[]) {
   return items.sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
   );
