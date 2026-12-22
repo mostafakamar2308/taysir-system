@@ -16,6 +16,7 @@
     "lint": "eslint",
     "worker": "tsx worker/whatsapp.ts",
     "export:academy": "tsx scripts/exportAcademyToExcel.ts",
+    "sync:whatsapp-webhooks": "tsx scripts/syncWhatsappWebhooks.ts",
     "test:recurring": "tsx scripts/testRecurringScheduling.ts",
     "test": "vitest run",
     "test:watch": "vitest"

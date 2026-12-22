@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import db from "@/lib/prisma";
 import { createEvolutionInstance } from "@/lib/evolution-api";
+import { WHATSAPP_WEBHOOK_EVENTS } from "@/lib/whatsapp-webhook";
 import { encrypt } from "@/lib/encryption";
 import { user } from "@/lib/auth";
 import { Role } from "@/types/user";
@@ -36,8 +37,9 @@ export async function POST() {
       webhook: {
         enabled: true,
         url: webhookUrl,
-        webhook_by_events: false,
-        events: ["QRCODE_UPDATED", "CONNECTION_UPDATE", "MESSAGES_UPSERT"],
+        byEvents: false,
+        base64: false,
+        events: [...WHATSAPP_WEBHOOK_EVENTS],
       },
     });
 

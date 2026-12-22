@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/prisma";
+import {
+  getWhatsAppStatusUpdate,
+  normalizeWhatsAppEvent,
+  parseEvolutionMessageUpdate,
+} from "@/lib/whatsapp-webhook";
 
 export async function POST(
   req: NextRequest,
@@ -9,7 +14,7 @@ export async function POST(
 
   try {
     const body = await req.json();
-    const event = body.event;
+    const event = normalizeWhatsAppEvent(body.event);
     const instanceName = body.instance;
 
     const academy = await db.academy.findUnique({
@@ -31,22 +36,36 @@ export async function POST(
       }
 
       case "MESSAGES_UPDATE": {
-        const messageId = body.data?.key?.id;
-        if (!messageId) break;
+        const update = parseEvolutionMessageUpdate(body.data);
+        if (!update) break;
 
-        const updateData: Record<string, Date | string> = {};
-        if (body.data.status === "DELIVERY_ACK")
-          updateData.deliveredAt = new Date();
-        if (body.data.status === "READ") updateData.readAt = new Date();
-        if (body.data.status === "ERROR") {
-          updateData.status = "failed";
-          updateData.errorMessage = "Delivery failed";
-        }
-
-        await db.whatsAppMessage.updateMany({
-          where: { messageId, academyId },
-          data: updateData,
+        const messages = await db.whatsAppMessage.findMany({
+          where: { messageId: update.messageId, academyId },
+          select: {
+            id: true,
+            status: true,
+            deliveredAt: true,
+            readAt: true,
+            errorMessage: true,
+          },
         });
+
+        const receivedAt = new Date();
+        await Promise.all(
+          messages.map((message) => {
+            const data = getWhatsAppStatusUpdate(
+              message,
+              update.status,
+              receivedAt,
+            );
+            if (Object.keys(data).length === 0) return Promise.resolve(null);
+
+            return db.whatsAppMessage.update({
+              where: { id: message.id },
+              data,
+            });
+          }),
+        );
         break;
       }
 
@@ -66,43 +85,6 @@ export async function POST(
               status === "disconnected"
                 ? new Date()
                 : academy.whatsappDisconnectedAt,
-          },
-        });
-        break;
-      }
-
-      case "MESSAGES_UPSERT": {
-        const messageData = body.data;
-        if (!messageData?.key?.id) break;
-
-        // Idempotency guard: Evolution can redeliver the same event on retry.
-        // `messageId` is nullable with no compound unique, so check-then-create
-        // rather than upsert (avoids a schema migration just for this).
-        const existing = await db.whatsAppMessage.findFirst({
-          where: { academyId, messageId: messageData.key.id },
-          select: { id: true },
-        });
-        if (existing) break;
-
-        // Evolution sends a unix-seconds timestamp, but it is not guaranteed to be
-        // present. Fall back to now rather than building an Invalid Date, which
-        // would make Prisma reject the write and return 500 to Evolution.
-        const rawTs = Number.parseInt(messageData.messageTimestamp, 10);
-        const sentAt = Number.isFinite(rawTs)
-          ? new Date(rawTs * 1000)
-          : new Date();
-
-        await db.whatsAppMessage.create({
-          data: {
-            academyId,
-            messageId: messageData.key.id,
-            remoteJid: messageData.key.remoteJid,
-            type: messageData.messageType,
-            content:
-              messageData.message?.conversation ||
-              messageData.message?.extendedTextMessage?.text,
-            status: "delivered",
-            sentAt,
           },
         });
         break;

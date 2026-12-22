@@ -776,6 +776,7 @@ model WhatsAppMessage {
   @@index([leadId])
   @@index([academyId, sentAt(sort: Desc)])
   @@index([academyId, status, sentAt])
+  @@index([academyId, messageId])
 }
 
 model CostCenter {
