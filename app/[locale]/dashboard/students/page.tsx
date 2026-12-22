@@ -22,6 +22,8 @@ export default async function StudentsPage({
     group?: string;
     sort?: string;
     dir?: string;
+    page?: string;
+    size?: string;
   }>;
 }) {
   const currentUser = await user();
@@ -42,6 +44,9 @@ export default async function StudentsPage({
   const sortDir = (VALID_SORT_DIRS.includes(params.dir as SortDir)
     ? params.dir
     : "asc") as SortDir;
+
+  const page = Math.max(1, parseInt(params.page as string) || 1);
+  const size = Math.min(100, Math.max(1, parseInt(params.size as string) || 50));
 
   const where: Prisma.StudentWhereInput = { academyId };
   if (name) {
@@ -82,47 +87,59 @@ export default async function StudentsPage({
       ? { user: { name: sortDir } }
       : { [sortField]: sortDir };
 
-  const students = await db.student.findMany({
-    where,
-    include: {
-      user: {
-        select: { name: true, phone: true, email: true, timezone: true },
-      },
-      groupMemberships: {
-        where: { active: true },
-        include: {
-          group: {
-            select: {
-              id: true,
-              title: true,
-              currentTutor: {
-                select: { id: true, user: { select: { name: true } } },
+  const [totalCount, students] = await Promise.all([
+    db.student.count({ where }),
+    db.student.findMany({
+      where,
+      include: {
+        user: {
+          select: { name: true, phone: true, email: true, timezone: true },
+        },
+        groupMemberships: {
+          where: { active: true },
+          include: {
+            group: {
+              select: {
+                id: true,
+                title: true,
+                currentTutor: {
+                  select: { id: true, user: { select: { name: true } } },
+                },
+                _count: { select: { members: { where: { active: true } } } },
               },
-              _count: { select: { members: { where: { active: true } } } },
             },
-          },
-          subscriptions: {
-            where: { status: SubscriptionStatus.active },
-            select: { id: true, sessionCount: true, startDate: true, endDate: true },
-          },
-        },
-      },
-      sessionParticipants: {
-        select: {
-          price: true,
-          session: {
-            select: {
-              startTime: true,
-              groupId: true,
-              cancelledBy: true,
-              isTrial: true,
+            subscriptions: {
+              where: { status: SubscriptionStatus.active },
+              select: { id: true, sessionCount: true, startDate: true, endDate: true },
             },
           },
         },
+        sessionParticipants: {
+          where: {
+            session: {
+              cancelledBy: null,
+              isTrial: false,
+              startTime: { lte: new Date() },
+            },
+          },
+          select: {
+            price: true,
+            session: {
+              select: {
+                startTime: true,
+                groupId: true,
+                cancelledBy: true,
+                isTrial: true,
+              },
+            },
+          },
+        },
       },
-    },
-    orderBy,
-  });
+      orderBy,
+      skip: (page - 1) * size,
+      take: size,
+    }),
+  ]);
 
   const transformedStudents: DashboardStudent[] = students.map((student) => {
     const groups = student.groupMemberships.map((m) => ({
@@ -224,6 +241,9 @@ export default async function StudentsPage({
       filterOptions={{ countries: countryOptions, groups: groupOptions }}
       statusCounts={countsByStatus}
       totalStudents={totalStudents}
+      page={page}
+      size={size}
+      totalCount={totalCount}
     />
   );
 }

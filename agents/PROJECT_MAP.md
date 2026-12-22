@@ -1,4 +1,4 @@
-# PROJECT_MAP — Taysir (Quran Academy Management System)
+# PROJECT_MAP — Academiyati (Quran Academy Management System)
 
 > Living document, verified against the codebase on **Sep 29, 2026**.
 > Every feature row in `[FEATURE_MAP]` maps to live code. When you add a

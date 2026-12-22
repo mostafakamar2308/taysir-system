@@ -31,6 +31,9 @@ interface StudentsClientProps {
   };
   statusCounts: Record<number, number>;
   totalStudents: number;
+  page: number;
+  size: number;
+  totalCount: number;
 }
 
 const StudentsViewer = ({
@@ -41,6 +44,9 @@ const StudentsViewer = ({
   filterOptions,
   statusCounts,
   totalStudents,
+  page,
+  size,
+  totalCount,
 }: StudentsClientProps) => {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -61,6 +67,7 @@ const StudentsViewer = ({
       const params = new URLSearchParams(searchParams.toString());
       if (value) params.set(key, value);
       else params.delete(key);
+      if (key !== "page") params.delete("page");
       router.push(`?${params.toString()}`, { scroll: false });
     },
     [searchParams, router],
@@ -84,6 +91,8 @@ const StudentsViewer = ({
     countryFilter,
     groupFilter,
   ].filter(Boolean).length;
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / size));
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) {
@@ -237,7 +246,7 @@ const StudentsViewer = ({
         <>
           <div className="flex items-center justify-between">
             <p className="text-sm text-muted-foreground">
-              {students.length} نتيجة
+              {totalCount} نتيجة
             </p>
             <AddStudentDialog
               tutors={tutors}
@@ -267,6 +276,30 @@ const StudentsViewer = ({
           onSort={toggleSort}
           tutors={tutors}
         />
+      )}
+
+      {students.length > 0 && totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setParam("page", String(page - 1))}
+          >
+            السابق
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            صفحة {page} من {totalPages}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= totalPages}
+            onClick={() => setParam("page", String(page + 1))}
+          >
+            التالي
+          </Button>
+        </div>
       )}
     </div>
   );

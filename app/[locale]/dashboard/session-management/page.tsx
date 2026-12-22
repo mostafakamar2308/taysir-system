@@ -105,13 +105,18 @@ export default async function SessionsManagementPage() {
       startTime: { lte: now.toDate() },
       cancelledBy: null,
     },
-    include: {
+    select: {
+      id: true,
+      startTime: true,
+      durationMinutes: true,
+      topic: true,
+      cancelledBy: true,
+      tutor: { select: { user: { select: { name: true } } } },
       participants: {
-        include: {
+        select: {
           student: { select: { user: { select: { name: true } } } },
         },
       },
-      tutor: { include: { user: { select: { name: true } } } },
     },
     orderBy: { startTime: "asc" },
   });
@@ -125,16 +130,21 @@ export default async function SessionsManagementPage() {
       academyId,
       startTime: { gte: todayStart, lte: todayEnd },
     },
-    include: {
+    select: {
+      id: true,
+      startTime: true,
+      durationMinutes: true,
+      topic: true,
+      cancelledBy: true,
+      tutorId: true,
+      tutor: { select: { user: { select: { name: true, phone: true } } } },
       participants: {
-        include: {
-          student: {
-            select: { user: { select: { name: true, phone: true } } },
-          },
+        select: {
+          studentAttendanceStatus: true,
+          student: { select: { user: { select: { name: true, phone: true } } } },
           report: { select: { rating: true, outcomes: true } },
         },
       },
-      tutor: { include: { user: { select: { name: true, phone: true } } } },
     },
     orderBy: { startTime: "asc" },
   });

@@ -79,6 +79,13 @@ ssh "$VPS_HOST" "mkdir -p /etc/letsencrypt/live/$DOMAIN-0001 && \
 echo "==> Building images and starting all services (this takes several minutes) ..."
 ssh "$VPS_HOST" "cd $REMOTE_DIR && docker compose -f docker-compose.prod.yml up -d --build"
 
+echo "==> Applying pending Prisma migrations (indexes etc.) ..."
+ssh "$VPS_HOST" "cd $REMOTE_DIR && docker compose -f docker-compose.prod.yml run --rm --no-deps app npx prisma migrate deploy" || {
+  echo "   ⚠️  prisma migrate deploy failed — the DB schema was not updated."
+  echo "   Investigate on the VPS, e.g.:"
+  echo "     docker compose -f $REMOTE_DIR/docker-compose.prod.yml run --rm app npx prisma migrate status"
+}
+
 echo "==> Health status ..."
 ssh "$VPS_HOST" "cd $REMOTE_DIR && docker compose -f docker-compose.prod.yml ps"
 

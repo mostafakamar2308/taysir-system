@@ -15,7 +15,22 @@ services:
     restart: unless-stopped
     env_file:
       - .env.production
-    command: ["sh", "-c", "node dist/server.js & exec node_modules/.bin/next start -p 3000"]
+    command: ["sh", "-c", "exec node_modules/.bin/next start -p 3000"]
+    volumes:
+      - ./uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  wss:
+    image: taysir/app:latest
+    container_name: taysir_wss
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    command: ["sh", "-c", "exec node dist/server.js"]
     volumes:
       - ./uploads:/app/uploads
     depends_on:
@@ -30,7 +45,7 @@ services:
     restart: unless-stopped
     env_file:
       - .env.production
-    command: ["sh", "-c", "exec node_modules/.bin/tsx worker/whatsapp.ts"]
+    command: ["sh", "-c", "exec node dist/worker/whatsapp.js"]
     volumes:
       - ./uploads:/app/uploads
     depends_on:
@@ -98,6 +113,7 @@ services:
       - ./certbot/www:/var/www/certbot
     depends_on:
       - app
+      - wss
 
 volumes:
   postgres_data:

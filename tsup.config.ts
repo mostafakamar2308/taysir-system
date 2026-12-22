@@ -1,7 +1,10 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["server.ts"],
+  entry: {
+    server: "server.ts",
+    "worker/whatsapp": "worker/whatsapp.ts",
+  },
   format: ["cjs"],
   outDir: "dist",
   clean: true,
@@ -11,4 +14,6 @@ export default defineConfig({
   // Silence warnings about external deps
   silent: true,
   shims: true,
+  splitting: false,
+  bundle: true,
 });

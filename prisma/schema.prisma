@@ -211,6 +211,9 @@ model Student {
   updatedAt DateTime @updatedAt
 
   @@index([status])
+  @@index([academyId, status])
+  @@index([academyId, country])
+  @@index([academyId, createdAt])
 }
 
 model Supervisor {
@@ -309,6 +312,8 @@ model Group {
 
   @@index([currentTutorId])
   @@index([academyId])
+  @@index([academyId, active])
+  @@index([academyId, title])
 }
 
 model GroupStudent {
@@ -329,6 +334,10 @@ model GroupStudent {
   @@unique([groupId, studentId])
   @@index([groupId])
   @@index([studentId])
+  @@index([active])
+  @@index([groupId, active])
+  @@index([studentId, active])
+  @@index([studentId, active, groupId])
 
   subscriptions Subscription[]
 }
@@ -396,6 +405,10 @@ model Session {
   @@index([isTrial])
   @@index([tutorId])
   @@index([startTime])
+  @@index([academyId, startTime])
+  @@index([academyId, tutorId, startTime])
+  @@index([academyId, groupId, startTime])
+  @@index([academyId, cancelledBy, startTime])
 }
 
 // ===================Recurring Schedules=================
@@ -423,6 +436,8 @@ model RecurringSchedule {
   @@unique([groupId, dayOfWeek, startTime])
   @@index([academyId])
   @@index([active])
+  @@index([academyId, active])
+  @@index([academyId, active, endDate])
 }
 
 // Tutor's request to extend a session's duration after it has started.
@@ -472,6 +487,7 @@ model SessionParticipant {
   @@unique([sessionId, studentId])
   @@index([sessionId])
   @@index([studentId])
+  @@index([studentId, sessionId])
 }
 
 // Supervisor's review of the tutor's own attendance/conduct for a session.
@@ -587,6 +603,8 @@ model StudentReport {
 
   @@index([studentId])
   @@index([academyId])
+  @@index([academyId, createdAt(sort: Desc)])
+  @@index([studentId, createdAt(sort: Desc)])
 }
 
 // ===================Finances=================
@@ -621,6 +639,9 @@ model Revenue {
   @@index([studentId])
   @@index([status])
   @@index([subscriptionId])
+  @@index([academyId, dueDate(sort: Desc)])
+  @@index([academyId, status, dueDate])
+  @@index([academyId, studentId, dueDate])
 }
 
 // A commercial agreement for a student's enrollment in a specific group.
@@ -685,6 +706,9 @@ model Expense {
   @@index([academyId])
   @@index([tutorId])
   @@index([date])
+  @@index([academyId, date(sort: Desc)])
+  @@index([academyId, status, date])
+  @@index([academyId, costCenterId, date])
 }
 
 // ===================Meta Data=================
@@ -750,6 +774,8 @@ model WhatsAppMessage {
 
   @@index([academyId])
   @@index([leadId])
+  @@index([academyId, sentAt(sort: Desc)])
+  @@index([academyId, status, sentAt])
 }
 
 model CostCenter {

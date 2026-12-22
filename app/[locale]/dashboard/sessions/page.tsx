@@ -30,30 +30,79 @@ export default async function SessionsPage({
       academyId,
       startTime: { gte: weekStart, lt: weekEnd },
     },
-    include: {
+    select: {
+      id: true,
+      startTime: true,
+      durationMinutes: true,
+      topic: true,
+      notes: true,
+      isTrial: true,
+      cancelledBy: true,
+      zoomUrl: true,
+      recordingLink: true,
+      groupId: true,
+      tutorId: true,
+      tutorRate: true,
+      supervisorId: true,
+      academyId: true,
+      recurringScheduleId: true,
+      createdAt: true,
+      updatedAt: true,
       group: { select: { id: true, title: true } },
       tutor: { select: { id: true, user: { select: { name: true } } } },
-      supervisor: {
-        select: { id: true, user: { select: { name: true } } },
-      },
-      participants: {
-        include: {
-          student: { select: { id: true, user: { select: { name: true } } } },
-          report: true,
+      supervisor: { select: { id: true, user: { select: { name: true } } } },
+      tutorAttendance: {
+        select: {
+          id: true,
+          status: true,
+          notes: true,
+          reviewedAt: true,
+          supervisor: { select: { user: { select: { name: true } } } },
         },
       },
-      assignment: {
-        include: {
-          solutions: {
-            include: {
-              participant: { select: { id: true } },
+      participants: {
+        select: {
+          id: true,
+          sessionId: true,
+          studentId: true,
+          studentAttendanceStatus: true,
+          reason: true,
+          price: true,
+          paymentStatus: true,
+          student: { select: { id: true, user: { select: { name: true } } } },
+          report: {
+            select: {
+              id: true,
+              rating: true,
+              outcomes: true,
+              strengths: true,
+              weaknesses: true,
+              nextGoals: true,
+              comments: true,
             },
           },
         },
       },
-      tutorAttendance: {
-        include: {
-          supervisor: { select: { user: { select: { name: true } } } },
+      assignment: {
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          deadline: true,
+          maxScore: true,
+          createdAt: true,
+          solutions: {
+            select: {
+              id: true,
+              assignmentId: true,
+              participantId: true,
+              score: true,
+              feedback: true,
+              submittedAt: true,
+              gradedAt: true,
+              gradedBy: true,
+            },
+          },
         },
       },
     },

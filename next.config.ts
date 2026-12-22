@@ -4,7 +4,8 @@ import createNextIntlPlugin from "next-intl/plugin";
 const withNextIntl = createNextIntlPlugin();
 
 const nextConfig: NextConfig = {
-  // your existing options
+  poweredByHeader: false,
+  compress: true,
   async headers() {
     return [
       {
