@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChatList } from "./chatList";
 import { ChatWindow } from "./chatWindow";
-import { FullChatMessage, RoomKind } from "@/wss/types";
+import { FullChatMessage, RoomKind, ServerEvent } from "@/wss/types";
 import { cn } from "@/lib/utils";
 import { useSearchParams } from "next/navigation";
+import { useSocket } from "@/components/providers/socketProvider";
 
 export interface ChatRoom {
   id: number;
@@ -38,16 +39,39 @@ interface Props {
   };
 }
 
-export function ChatLayout({ chats, currentUser }: Props) {
+export function ChatLayout({ chats: initialChats, currentUser }: Props) {
   const t = useTranslations("Chat");
   const searchParams = useSearchParams();
+  const { socket } = useSocket();
   const roomIdParam = searchParams.get("room")
     ? Number(searchParams.get("room"))
     : null;
 
+  const [chats, setChats] = useState<ChatRoom[]>(initialChats);
   const [selectedChatId, setSelectedChatId] = useState<number | null>(
-    roomIdParam || (chats.length > 0 ? chats[0].id : null),
+    roomIdParam || (initialChats.length > 0 ? initialChats[0].id : null),
   );
+
+  useEffect(() => {
+    if (!socket) return;
+    const handleRoomStatus = (payload: {
+      roomId: number;
+      kind: RoomKind;
+      isClosed: boolean;
+    }) => {
+      setChats((prev) =>
+        prev.map((chat) =>
+          chat.id === payload.roomId && chat.kind === payload.kind
+            ? { ...chat, isClosed: payload.isClosed }
+            : chat,
+        ),
+      );
+    };
+    socket.on(ServerEvent.RoomStatusChanged, handleRoomStatus);
+    return () => {
+      socket.off(ServerEvent.RoomStatusChanged, handleRoomStatus);
+    };
+  }, [socket]);
 
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
 

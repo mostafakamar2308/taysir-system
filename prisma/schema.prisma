@@ -806,6 +806,7 @@ model GroupChatRoom {
   id        Int     @id @default(autoincrement())
   groupId   Int     @unique
   group     Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  isClosed  Boolean @default(false)
   academyId Int
   academy   Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
 

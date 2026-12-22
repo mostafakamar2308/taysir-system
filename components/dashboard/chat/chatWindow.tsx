@@ -5,11 +5,28 @@ import { ChatMessageItem } from "./chatMessageItem";
 import { ChatInput } from "./chatInput";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Users, ArrowRight } from "lucide-react";
+import { Users, ArrowRight, Lock, Unlock, MoreVertical } from "lucide-react";
 import { Role } from "@/types/user";
-import { RoomKind } from "@/wss/types";
-import { useEffect, useRef } from "react";
+import { AcknowledgeCode, RoomKind } from "@/wss/types";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
 import type { ChatRoom } from "./chatLayout";
 
 interface Props {
@@ -40,6 +57,7 @@ export function ChatWindow({
   showBackButton,
 }: Props) {
   const t = useTranslations("Chat");
+  const { toast } = useToast();
   const {
     messages,
     loading,
@@ -49,10 +67,37 @@ export function ChatWindow({
     deleteMessage,
     markAsRead,
     sendTyping,
+    setRoomClosed,
   } = useChat({ roomId, kind, userId, userRole: currentUser.role });
 
   const isStaff = currentUser.role === Role.Admin || currentUser.role === Role.Supervisor;
+  const isAdmin = currentUser.role === Role.Admin;
+  const isClosed = chat.isClosed;
   const isGroup = kind === "group";
+  const [closeDialogOpen, setCloseDialogOpen] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(false);
+
+  const handleSetClosed = async (closed: boolean) => {
+    setStatusLoading(true);
+    try {
+      const res = await setRoomClosed(closed);
+      if (res.code !== AcknowledgeCode.Success) {
+        throw new Error(res.message || t(closed ? "closeError" : "reopenError"));
+      }
+      toast({
+        title: closed ? t("closeSuccess") : t("reopenSuccess"),
+      });
+      setCloseDialogOpen(false);
+    } catch (err) {
+      toast({
+        title: closed ? t("closeError") : t("reopenError"),
+        description: err instanceof Error ? err.message : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setStatusLoading(false);
+    }
+  };
 
   const headerTitle = (() => {
     if (isGroup) return chat.groupTitle || t("unknown");
@@ -96,6 +141,7 @@ export function ChatWindow({
   }, [messages.length, loading]);
 
   return (
+    <>
     <div className="flex flex-col h-full">
       {/* Header */}
       <div className="p-4 border-b border-border flex items-center gap-3 bg-card">
@@ -129,6 +175,12 @@ export function ChatWindow({
                 ? t("memberCount", { count: chat.members?.length ?? 0 })
                 : t(`roles.${otherUserRole}`)}
             </Badge>
+            {isClosed && (
+              <Badge variant="destructive" className="text-xs gap-1">
+                <Lock className="h-3 w-3" />
+                {t("closed")}
+              </Badge>
+            )}
             {typingUsers.size > 0 && (
               <span className="text-xs text-muted-foreground">
                 {t("typingIndicator")}
@@ -136,7 +188,45 @@ export function ChatWindow({
             )}
           </div>
         </div>
+        {isAdmin && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="ms-auto">
+                <MoreVertical className="h-5 w-5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {isClosed ? (
+                <DropdownMenuItem
+                  className="gap-2"
+                  disabled={statusLoading}
+                  onClick={() => void handleSetClosed(false)}
+                >
+                  <Unlock className="h-4 w-4" />
+                  {t("reopenConversation")}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  className="gap-2"
+                  onClick={() => setCloseDialogOpen(true)}
+                >
+                  <Lock className="h-4 w-4" />
+                  {t("closeConversation")}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
+
+      {isClosed && (
+        <div className="px-4 py-2 border-b border-border bg-muted/50 text-xs text-muted-foreground flex items-center gap-2">
+          <Lock className="h-3.5 w-3.5" />
+          <span>
+            {isAdmin ? t("closedAdminHint") : t("conversationClosed")}
+          </span>
+        </div>
+      )}
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -167,8 +257,33 @@ export function ChatWindow({
       <ChatInput
         onSend={sendMessage}
         onTyping={sendTyping}
-        disabled={chat.isClosed}
+        disabled={isClosed && !isAdmin}
       />
     </div>
+    <AlertDialog open={closeDialogOpen} onOpenChange={setCloseDialogOpen}>
+      <AlertDialogContent dir="rtl">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("closeConfirmTitle")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t("closeConfirmDescription")}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={statusLoading}>
+            {t("cancel")}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            disabled={statusLoading}
+            onClick={(e) => {
+              e.preventDefault();
+              void handleSetClosed(true);
+            }}
+          >
+            {statusLoading ? t("closing") : t("confirmClose")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

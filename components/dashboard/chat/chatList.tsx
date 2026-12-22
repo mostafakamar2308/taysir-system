@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Search, Users } from "lucide-react";
+import { Search, Users, Lock } from "lucide-react";
 import { Role } from "@/types/user";
 import { RoomKind } from "@/wss/types";
 import type { ChatRoom } from "./chatLayout";
@@ -172,7 +172,18 @@ export function ChatList({
                 )}
               </Avatar>
               <div className="flex flex-1 flex-col items-start gap-1 text-sm text-right">
-                <div className="font-medium truncate">{displayTitle(chat)}</div>
+                <div className="flex items-center gap-1.5 font-medium max-w-full">
+                  <span className="truncate">{displayTitle(chat)}</span>
+                  {chat.isClosed && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] px-1 py-0 shrink-0 gap-1"
+                    >
+                      <Lock className="h-3 w-3" />
+                      {t("closed")}
+                    </Badge>
+                  )}
+                </div>
                 {chat.kind === "group" && (
                   <div className="text-xs text-muted-foreground">
                     {t("memberCount", { count: chat.members?.length ?? 0 })}

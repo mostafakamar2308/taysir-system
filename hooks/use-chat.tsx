@@ -262,6 +262,25 @@ export function useChat({
     socket.emit(ClientEvent.UserTyping, { roomId, kind });
   }, [socket, roomId, kind]);
 
+  const setRoomClosed = useCallback(
+    (isClosed: boolean) =>
+      new Promise<AcknowledgePayload>((resolve) => {
+        if (!socket) {
+          resolve({
+            code: AcknowledgeCode.Unreachable,
+            message: "Not connected",
+          });
+          return;
+        }
+        socket.emit(
+          ClientEvent.SetRoomClosed,
+          { roomId, isClosed, kind },
+          (res: AcknowledgePayload) => resolve(res),
+        );
+      }),
+    [socket, roomId, kind],
+  );
+
   return {
     messages,
     loading,
@@ -271,5 +290,6 @@ export function useChat({
     deleteMessage,
     markAsRead,
     sendTyping,
+    setRoomClosed,
   };
 }

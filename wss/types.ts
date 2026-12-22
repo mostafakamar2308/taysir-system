@@ -9,6 +9,7 @@ export enum ClientEvent {
   DeleteMessage = "message:delete",
   MarkMessageAsRead = "message:mark-read",
   UserTyping = "user:typing",
+  SetRoomClosed = "room:set-closed",
 }
 
 export type RoomKind = "direct" | "group";
@@ -18,6 +19,7 @@ export enum ServerEvent {
   RoomMessageUpdated = "room:message-updated",
   RoomMessageDeleted = "room:message-deleted",
   RoomMessageRead = "room:message-read",
+  RoomStatusChanged = "room:status-changed",
   UserTyping = "user:typing",
   UserOnline = "user:online",
   UserOffline = "user:offline",
@@ -38,6 +40,7 @@ export enum AcknowledgeCode {
   Unreachable = 6,
   Unallowed = 7,
   DeleteEditTimeExpired = 8,
+  RoomClosed = 9,
 }
 
 export type AcknowledgeCallback = (payload: AcknowledgePayload) => void;
@@ -66,6 +69,10 @@ export interface ClientEventsMap {
     callback?: AcknowledgeCallback,
   ) => void;
   [ClientEvent.UserTyping]: (data: { roomId: number; kind?: RoomKind }) => void;
+  [ClientEvent.SetRoomClosed]: (
+    data: { roomId: number; isClosed: boolean; kind?: RoomKind },
+    callback?: AcknowledgeCallback,
+  ) => void;
 }
 
 export type FullChatMessage = ChatMessage & {
@@ -93,6 +100,11 @@ export interface ServerEventsMap {
     userId: number;
     messageId: number;
     roomId: number;
+  }) => void;
+  [ServerEvent.RoomStatusChanged]: (payload: {
+    roomId: number;
+    kind: RoomKind;
+    isClosed: boolean;
   }) => void;
   [ServerEvent.UserTyping]: (payload: {
     roomId: number;

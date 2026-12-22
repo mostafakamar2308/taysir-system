@@ -354,6 +354,7 @@ type GroupRoom = {
     lastReadMessageId: number | null;
   }[];
   messages: FullChatMessage[];
+  isClosed: boolean;
   updatedAt: Date;
 };
 
@@ -373,7 +374,7 @@ function normalizeGroup(r: GroupRoom, userId: number | null) {
     members: r.members.map((m) => m.user),
     lastReadMessageId: me?.lastReadMessageId ?? null,
     messages: r.messages as unknown as FullChatMessage[],
-    isClosed: false,
+    isClosed: r.isClosed,
     updatedAt: r.updatedAt,
   };
 }

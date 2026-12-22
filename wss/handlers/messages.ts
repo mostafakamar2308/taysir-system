@@ -11,6 +11,7 @@ import {
   RoomKind,
 } from "@/wss/types";
 import { asChatRoomId } from "@/wss/utils";
+import { Role } from "@/types/user";
 
 const DELETE_EDIT_WINDOW_MINUTES = 15;
 
@@ -24,6 +25,10 @@ export class Messages extends WssHandler {
       this.onMarkMessageAsRead.bind(this),
     );
     this.socket.on(ClientEvent.UserTyping, this.onUserTyping.bind(this));
+    this.socket.on(
+      ClientEvent.SetRoomClosed,
+      this.onSetRoomClosed.bind(this),
+    );
     return this;
   }
 
@@ -64,6 +69,17 @@ export class Messages extends WssHandler {
 
       if (!isMember) {
         this.call(callback, { code: AcknowledgeCode.NotMember });
+        return;
+      }
+
+      if (
+        room.isClosed &&
+        !(await this.isAcademyAdmin(room.academyId))
+      ) {
+        this.call(callback, {
+          code: AcknowledgeCode.RoomClosed,
+          message: "This conversation is closed",
+        });
         return;
       }
 
@@ -124,6 +140,17 @@ export class Messages extends WssHandler {
     const isStaff = await this.isAcademyStaff(room.academyId);
     if (!membership && !isStaff) {
       this.call(callback, { code: AcknowledgeCode.NotMember });
+      return;
+    }
+
+    if (
+      room.isClosed &&
+      !(await this.isAcademyAdmin(room.academyId))
+    ) {
+      this.call(callback, {
+        code: AcknowledgeCode.RoomClosed,
+        message: "This conversation is closed",
+      });
       return;
     }
 
@@ -429,6 +456,57 @@ export class Messages extends WssHandler {
     }
   }
 
+  // ---- Set Room Closed ----
+  private async onSetRoomClosed(
+    data: { roomId: number; isClosed: boolean; kind?: RoomKind },
+    callback?: AcknowledgeCallback,
+  ) {
+    try {
+      const { roomId, isClosed, kind = "direct" } = data;
+
+      const room =
+        kind === "group"
+          ? await prisma.groupChatRoom.findUnique({ where: { id: roomId } })
+          : await prisma.chatRoom.findUnique({ where: { id: roomId } });
+
+      if (!room) {
+        this.call(callback, { code: AcknowledgeCode.RoomNotFound });
+        return;
+      }
+
+      if (!(await this.isAcademyAdmin(room.academyId))) {
+        this.call(callback, {
+          code: AcknowledgeCode.Unallowed,
+          message: "Only admins can change room status",
+        });
+        return;
+      }
+
+      if (kind === "group") {
+        await prisma.groupChatRoom.update({
+          where: { id: roomId },
+          data: { isClosed },
+        });
+      } else {
+        await prisma.chatRoom.update({
+          where: { id: roomId },
+          data: { isClosed },
+        });
+      }
+
+      this.broadcast(ServerEvent.RoomStatusChanged, asChatRoomId(roomId, kind), {
+        roomId,
+        kind,
+        isClosed,
+      });
+
+      this.call(callback, { code: AcknowledgeCode.Success });
+    } catch (err) {
+      console.error(err);
+      this.call(callback, { code: AcknowledgeCode.Unreachable });
+    }
+  }
+
   // ---- Room membership helper ----
   private async isRoomMember(roomId: number, kind: RoomKind): Promise<boolean> {
     const userId = this.user.id;
@@ -448,7 +526,15 @@ export class Messages extends WssHandler {
     return this.isAcademyStaff(room.academyId);
   }
 
-  // ---- Authorization helper ----
+  // ---- Authorization helpers ----
+  private async isAcademyAdmin(academyId: number): Promise<boolean> {
+    if (this.user.role !== Role.Admin) return false;
+    const admin = await prisma.admin.findUnique({
+      where: { userId: this.user.id },
+    });
+    return !!admin && admin.academyId === academyId;
+  }
+
   private async isAcademyStaff(academyId: number): Promise<boolean> {
     const user = this.user;
     const admin = await prisma.admin.findUnique({ where: { userId: user.id } });
