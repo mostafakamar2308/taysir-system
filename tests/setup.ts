@@ -1,5 +1,7 @@
-import "dotenv/config";
 import { vi } from "vitest";
+import { loadTestEnv } from "./helpers/testEnv";
+
+loadTestEnv();
 
 // Server actions call next/cache revalidatePath() — no-op in tests.
 vi.mock("next/cache", () => ({

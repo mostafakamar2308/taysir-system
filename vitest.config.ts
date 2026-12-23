@@ -4,6 +4,7 @@ import path from "node:path";
 export default defineConfig({
   test: {
     setupFiles: ["./tests/setup.ts"],
+    globalSetup: ["./tests/globalSetup.ts"],
     include: ["tests/**/*.test.ts"],
     pool: "forks",
     fileParallelism: false,

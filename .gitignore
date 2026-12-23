@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.test
 
 # rendered nginx configs (generated from nginx/templates/*.template by the deploy workflow)
 /nginx/conf.d/*.conf

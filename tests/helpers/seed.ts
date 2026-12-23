@@ -218,7 +218,18 @@ export async function seed(): Promise<TestWorld> {
 
 export async function cleanupWorld(w: TestWorld): Promise<void> {
   const { academyId, currencyId } = w;
+  const userIds = [
+    w.admin.userId,
+    w.supervisorUserId,
+    w.tutor.userId,
+    w.tutor2.userId,
+    w.student1UserId,
+    w.student2UserId,
+    w.student3UserId,
+  ];
+
   try {
+    await db.whatsAppMessage.deleteMany({ where: { academyId } });
     await db.chatRoom.deleteMany({ where: { academyId } });
     await db.groupChatRoom.deleteMany({ where: { academyId } });
     await db.timeExtensionRequest.deleteMany({
@@ -227,7 +238,20 @@ export async function cleanupWorld(w: TestWorld): Promise<void> {
     await db.session.deleteMany({ where: { academyId } });
     await db.recurringSchedule.deleteMany({ where: { academyId } });
     await db.history.deleteMany({ where: { academyId } });
+    await db.revenue.deleteMany({ where: { academyId } });
+    await db.expense.deleteMany({ where: { academyId } });
+    await db.studentReport.deleteMany({ where: { academyId } });
+    await db.note.deleteMany({
+      where: {
+        OR: [
+          { authorId: { in: userIds } },
+          { student: { academyId } },
+          { tutor: { academyId } },
+        ],
+      },
+    });
     await db.group.deleteMany({ where: { academyId } });
+    await db.plan.deleteMany({ where: { academyId } });
     await db.student.deleteMany({ where: { academyId } });
     await db.tutor.deleteMany({ where: { academyId } });
     await db.supervisor.deleteMany({ where: { academyId } });
@@ -240,8 +264,17 @@ export async function cleanupWorld(w: TestWorld): Promise<void> {
     });
     await db.academy.delete({ where: { id: academyId } });
     await db.currency.delete({ where: { id: currencyId } });
+
+    await db.user.deleteMany({ where: { id: { in: userIds } } });
+    const remainingUsers = await db.user.count({
+      where: { id: { in: userIds } },
+    });
+    if (remainingUsers > 0) {
+      throw new Error(`${remainingUsers} test users were not deleted`);
+    }
   } catch (err) {
     console.error("CLEANUP INCOMPLETE (manual cleanup may be needed):", err);
+    throw err;
   }
 }
 
