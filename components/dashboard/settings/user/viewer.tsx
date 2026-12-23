@@ -317,7 +317,7 @@ export default function UserManagementClient({
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>الاسم الكامل *</Label>
+              <Label>الاسم بالكامل *</Label>
               <Input
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}

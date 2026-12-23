@@ -32,7 +32,6 @@ Repository **Settings → Secrets and variables → Actions**:
 | Variable | `NEXT_PUBLIC_APP_URL` | Public app URL (required, e.g. `https://example.com`) |
 | Variable | `NEXT_PUBLIC_WS_URL` | Public WebSocket URL (required, e.g. `wss://example.com`) |
 | Variable | `NEXT_PUBLIC_MIXPANEL_TOKEN` | Optional Mixpanel token |
-| Variable | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push public key |
 | Variable | `GHCR_USER` | Optional GHCR username associated with `GHCR_TOKEN`; defaults to the triggering GitHub actor |
 | Variable | `VPS_PORT` | Optional SSH port; defaults to `22` |
 
@@ -72,7 +71,7 @@ ssh-keygen -t ed25519 -C "taysir-actions" -f ~/.ssh/taysir_actions -N ""
 Required runtime files on the VPS (never commit them):
 
 - `/opt/taysir/.env`: at least `DOMAIN`, `BASE_DOMAIN`, `POSTGRES_PASSWORD`, and `REDIS_PASSWORD`.
-- `/opt/taysir/.env.production`: the application's runtime environment (`DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_KEY`, Redis/Evolution URLs and keys, VAPID keys, business settings, etc.). `REDIS_PASSWORD` must match the value in `.env`.
+- `/opt/taysir/.env.production`: the application's runtime environment (`DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_KEY`, Redis/Evolution URLs and keys, `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, business settings, etc.). `REDIS_PASSWORD` must match the value in `.env`. VAPID keys are read at server runtime, not baked into the image; the legacy `NEXT_PUBLIC_VAPID_PUBLIC_KEY` name is still accepted as a runtime fallback. Validate the pair with `pnpm check:push`.
 - `/opt/taysir/.env.evolution.production`: Evolution API runtime environment, including its `DATABASE_CONNECTION_URI` and API key matching the app's `EVOLUTION_GLOBAL_API_KEY`.
 
 The existing PostgreSQL/Redis/Evolution volumes and `/etc/letsencrypt` certificates survive the migration. A fresh VPS must have a valid certificate at `/etc/letsencrypt/live/<DOMAIN>-0001/` before the first deployment so nginx can start and the HTTPS smoke test can pass; with DNS pointing at the VPS and port 80 free, bootstrap it once with:

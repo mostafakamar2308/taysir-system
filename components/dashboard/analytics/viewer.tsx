@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,23 +14,28 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Users, GraduationCap, Eye } from "lucide-react";
-import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
 import type {
   MonthlyData,
   TutorAttendanceData,
   RevenueExpenseData,
 } from "@/types/analytics";
+
+const chartFallback = (
+  <div className="h-[280px] w-full animate-pulse rounded-md bg-muted" />
+);
+
+const StudentGrowthChart = dynamic(
+  () => import("./analyticsCharts").then((m) => m.StudentGrowthChart),
+  { ssr: false, loading: () => chartFallback },
+);
+const TutorCompletionChart = dynamic(
+  () => import("./analyticsCharts").then((m) => m.TutorCompletionChart),
+  { ssr: false, loading: () => chartFallback },
+);
+const RevenueExpenseChart = dynamic(
+  () => import("./analyticsCharts").then((m) => m.RevenueExpenseChart),
+  { ssr: false, loading: () => chartFallback },
+);
 
 interface TopStudent {
   studentId: number;
@@ -116,22 +122,7 @@ export default function AnalyticsClient({
             <CardTitle className="text-base">نمو الطلاب (آخر 6 أشهر)</CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={280}>
-              <LineChart data={studentGrowth}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip contentStyle={{ direction: "rtl" }} />
-                <Line
-                  type="monotone"
-                  dataKey="value"
-                  stroke="#10b981"
-                  strokeWidth={2}
-                  name="طلاب جدد"
-                  dot={{ fill: "#10b981", r: 4 }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            <StudentGrowthChart data={studentGrowth} />
           </CardContent>
         </Card>
 
@@ -142,29 +133,7 @@ export default function AnalyticsClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={280}>
-              <BarChart data={tutorCompletion} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis
-                  type="number"
-                  domain={[0, 100]}
-                  tick={{ fontSize: 12 }}
-                />
-                <YAxis
-                  dataKey="tutorName"
-                  type="category"
-                  tick={{ fontSize: 12 }}
-                  width={100}
-                />
-                <Tooltip contentStyle={{ direction: "rtl" }} />
-                <Bar
-                  dataKey="completionRate"
-                  fill="#10b981"
-                  radius={[0, 4, 4, 0]}
-                  name="نسبة الإكمال %"
-                />
-              </BarChart>
-            </ResponsiveContainer>
+            <TutorCompletionChart data={tutorCompletion} />
           </CardContent>
         </Card>
       </div>
@@ -178,31 +147,7 @@ export default function AnalyticsClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={280}>
-              <LineChart data={revenueExpense}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip contentStyle={{ direction: "rtl" }} />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="revenue"
-                  stroke="#10b981"
-                  strokeWidth={2}
-                  name="الإيرادات"
-                  dot={{ r: 4, fill: "#10b981" }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="expenses"
-                  stroke="#ef4444"
-                  strokeWidth={2}
-                  name="المصروفات"
-                  dot={{ r: 4, fill: "#ef4444" }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            <RevenueExpenseChart data={revenueExpense} />
           </CardContent>
         </Card>
 

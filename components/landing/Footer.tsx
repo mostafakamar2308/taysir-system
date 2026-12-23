@@ -2,7 +2,7 @@
 import { useTranslations, useLocale } from "next-intl";
 import { Mail, Globe, Facebook } from "lucide-react";
 import Link from "next/link";
-import logo from "@/assets/logo-transparent.png";
+import logo from "@/assets/logo-transparent-256.png";
 import Image from "next/image";
 
 const Footer = () => {

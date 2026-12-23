@@ -11,6 +11,11 @@ import { asChatRoomId } from "@/wss/utils";
 
 const onlineUsers = new Map<number, Set<string>>();
 
+export function isUserOnline(userId: number): boolean {
+  const sockets = onlineUsers.get(userId);
+  return !!sockets && sockets.size > 0;
+}
+
 export class Connection extends WssHandler {
   init(): this {
     this.socket.on("disconnect", () => this.onDisconnect());

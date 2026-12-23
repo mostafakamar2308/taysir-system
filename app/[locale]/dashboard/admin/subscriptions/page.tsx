@@ -12,18 +12,21 @@ export default async function SaasSubscriptionsPage() {
   }
 
   // Fetch all academies with their SaaS plan, admin, and counts of students/tutors
-  const academies = await db.academy.findMany({
-    include: {
-      admin: {
-        include: { user: true },
+  const [academies, plans] = await Promise.all([
+    db.academy.findMany({
+      include: {
+        admin: {
+          include: { user: true },
+        },
+        saasPlan: true,
+        _count: {
+          select: { students: true, tutors: true },
+        },
       },
-      saasPlan: true,
-      _count: {
-        select: { students: true, tutors: true },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+      orderBy: { createdAt: "desc" },
+    }),
+    db.saasPlan.findMany(),
+  ]);
 
   // Transform for client
   const transformed = academies.map((a) => ({
@@ -43,7 +46,6 @@ export default async function SaasSubscriptionsPage() {
   }));
 
   // Compute summary stats
-  const plans = await db.saasPlan.findMany();
   const planStats = plans.map((plan) => {
     const academiesOnPlan = academies.filter((a) => a.saasPlanId === plan.id);
     const activeCount = academiesOnPlan.filter(

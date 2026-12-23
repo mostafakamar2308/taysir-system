@@ -3,6 +3,12 @@ import { sendPushNotification } from "@/lib/notifications";
 import prisma from "@/lib/prisma";
 import { trackFeature } from "@/lib/featureUsage";
 import { WssHandler } from "@/wss/handlers/base";
+import { isUserOnline } from "@/wss/handlers/connection";
+import {
+  buildChatPushPayload,
+  filterOfflineRecipientIds,
+  type ChatPushInput,
+} from "@/wss/push";
 import {
   ClientEvent,
   ServerEvent,
@@ -102,15 +108,16 @@ export class Messages extends WssHandler {
         data: { updatedAt: new Date() },
       });
 
-      const recipientUserId =
-        room.participant1Id === userId
-          ? room.participant2Id
-          : room.participant1Id;
-      if (recipientUserId !== userId) {
-        sendPushNotification(recipientUserId, {
-          title: "New message from " + message.sender.name,
-          body: text.length > 50 ? text.substring(0, 47) + "..." : text,
-          url: `/ar/dashboard/chat?room=${roomId}`,
+      const recipientIds = [
+        room.participant1Id,
+        room.participant2Id,
+      ].filter((id) => id !== userId);
+      if (recipientIds.length > 0) {
+        void this.notifyOfflineChatRecipients(recipientIds, {
+          senderName: message.sender.name,
+          text,
+          roomId,
+          kind: "direct",
         }).catch(console.error);
       }
 
@@ -180,13 +187,16 @@ export class Messages extends WssHandler {
       where: { roomId, active: true },
       select: { userId: true },
     });
-    const roomTitle = room.title?.trim() || room.group?.title || "Chat";
-    for (const m of members) {
-      if (m.userId === userId) continue;
-      sendPushNotification(m.userId, {
-        title: `${roomTitle}: ${message.sender.name}`,
-        body: text.length > 50 ? text.substring(0, 47) + "..." : text,
-        url: `/ar/dashboard/chat?room=${roomId}&kind=group`,
+    const recipientIds = members
+      .map((member) => member.userId)
+      .filter((memberId) => memberId !== userId);
+    if (recipientIds.length > 0) {
+      void this.notifyOfflineChatRecipients(recipientIds, {
+        senderName: message.sender.name,
+        text,
+        roomId,
+        kind: "group",
+        roomTitle: room.title?.trim() || room.group?.title || undefined,
       }).catch(console.error);
     }
 
@@ -196,6 +206,34 @@ export class Messages extends WssHandler {
     });
 
     await trackFeature(room.academyId, "chat_message_sent", 1);
+  }
+
+  private async notifyOfflineChatRecipients(
+    recipientIds: number[],
+    input: ChatPushInput,
+  ) {
+    const offlineIds = filterOfflineRecipientIds(recipientIds, isUserOnline);
+    if (offlineIds.length === 0) return;
+
+    const recipients = await prisma.user.findMany({
+      where: { id: { in: offlineIds } },
+      select: { id: true, preferredLanguage: true },
+    });
+
+    const results = await Promise.allSettled(
+      recipients.map((recipient) =>
+        sendPushNotification(
+          recipient.id,
+          buildChatPushPayload(input, recipient.preferredLanguage),
+        ),
+      ),
+    );
+
+    for (const result of results) {
+      if (result.status === "rejected") {
+        console.error("Chat push notification failed:", result.reason);
+      }
+    }
   }
 
   // ---- Update Message ----

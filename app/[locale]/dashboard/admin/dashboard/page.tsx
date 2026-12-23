@@ -53,109 +53,106 @@ export default async function AdminDashboardPage() {
     };
   }).reverse();
 
-  const monthlyRevenue = await Promise.all(
-    last6Months.map(async ({ month, start, end }) => {
-      // Sum revenue from all academies' SaaS plans that were active during that month
-      const academies = await db.academy.findMany({
-        where: {
-          saasPlanEndDate: { gt: start },
-          saasPlanStartDate: { lt: end },
-          saasPlan: { egyptianPrice: { gt: 0 } },
-        },
-        select: { saasPlan: { select: { egyptianPrice: true } } },
-      });
-      const revenue = academies.reduce(
-        (sum, a) => sum + (a.saasPlan?.egyptianPrice || 0),
-        0,
-      );
-      return { month, revenue };
-    }),
-  );
-
-  // Academies near end (within 7 days)
-  const nearEndAcademies = await db.academy
-    .findMany({
-      where: {
-        saasPlanEndDate: {
-          gte: new Date(),
-          lte: dayjs().add(7, "day").toDate(),
-        },
-      },
-      include: {
-        admin: { include: { user: true } },
-        saasPlan: true,
-      },
-    })
-    .then((academies) =>
-      academies.map((a) => ({
-        id: a.id,
-        name: a.name,
-        adminName: a.admin?.user.name || null,
-        adminPhone: a.admin?.user.phone || null,
-        endDate: a.saasPlanEndDate,
-        planName: a.saasPlan?.name || null,
-      })),
-    );
-
-  // Academies exceeding limits
-  const academiesExceeding = await db.academy
-    .findMany({
-      where: {
-        saasPlanId: { not: null },
-      },
-      include: {
-        saasPlan: true,
-        admin: {
-          include: {
-            user: true,
+  const [monthlyRevenue, nearEndAcademies, academiesExceeding, recentAcademies] =
+    await Promise.all([
+      Promise.all(
+        last6Months.map(async ({ month, start, end }) => {
+          // Sum revenue from all academies' SaaS plans that were active during that month
+          const academies = await db.academy.findMany({
+            where: {
+              saasPlanEndDate: { gt: start },
+              saasPlanStartDate: { lt: end },
+              saasPlan: { egyptianPrice: { gt: 0 } },
+            },
+            select: { saasPlan: { select: { egyptianPrice: true } } },
+          });
+          const revenue = academies.reduce(
+            (sum, a) => sum + (a.saasPlan?.egyptianPrice || 0),
+            0,
+          );
+          return { month, revenue };
+        }),
+      ),
+      db.academy
+        .findMany({
+          where: {
+            saasPlanEndDate: {
+              gte: new Date(),
+              lte: dayjs().add(7, "day").toDate(),
+            },
           },
-        },
-        _count: {
-          select: { students: true, tutors: true },
-        },
-      },
-    })
-    .then((academies) =>
-      academies
-        .filter((a) => {
-          const overStudents =
-            a.saasPlan?.maxStudents &&
-            a._count.students > a.saasPlan.maxStudents;
-          const overTutors =
-            a.saasPlan?.maxTutors && a._count.tutors > a.saasPlan.maxTutors;
-          return overStudents || overTutors;
+          include: {
+            admin: { include: { user: true } },
+            saasPlan: true,
+          },
         })
-        .map((a) => ({
-          id: a.id,
-          name: a.name,
-          adminName: a.admin?.user.name || null,
-          adminPhone: a.admin?.user.phone || null,
-          studentCount: a._count.students,
-          tutorCount: a._count.tutors,
-          maxStudents: a.saasPlan?.maxStudents || null,
-          maxTutors: a.saasPlan?.maxTutors || null,
-        })),
-    );
-
-  // Recent academies (last 5)
-  const recentAcademies = await db.academy
-    .findMany({
-      take: 5,
-      orderBy: { createdAt: "desc" },
-      include: {
-        admin: { include: { user: true } },
-        saasPlan: true,
-      },
-    })
-    .then((academies) =>
-      academies.map((a) => ({
-        id: a.id,
-        name: a.name,
-        adminName: a.admin?.user.name || null,
-        createdAt: a.createdAt,
-        planName: a.saasPlan?.name || null,
-      })),
-    );
+        .then((academies) =>
+          academies.map((a) => ({
+            id: a.id,
+            name: a.name,
+            adminName: a.admin?.user.name || null,
+            adminPhone: a.admin?.user.phone || null,
+            endDate: a.saasPlanEndDate,
+            planName: a.saasPlan?.name || null,
+          })),
+        ),
+      db.academy
+        .findMany({
+          where: {
+            saasPlanId: { not: null },
+          },
+          include: {
+            saasPlan: true,
+            admin: {
+              include: {
+                user: true,
+              },
+            },
+            _count: {
+              select: { students: true, tutors: true },
+            },
+          },
+        })
+        .then((academies) =>
+          academies
+            .filter((a) => {
+              const overStudents =
+                a.saasPlan?.maxStudents &&
+                a._count.students > a.saasPlan.maxStudents;
+              const overTutors =
+                a.saasPlan?.maxTutors && a._count.tutors > a.saasPlan.maxTutors;
+              return overStudents || overTutors;
+            })
+            .map((a) => ({
+              id: a.id,
+              name: a.name,
+              adminName: a.admin?.user.name || null,
+              adminPhone: a.admin?.user.phone || null,
+              studentCount: a._count.students,
+              tutorCount: a._count.tutors,
+              maxStudents: a.saasPlan?.maxStudents || null,
+              maxTutors: a.saasPlan?.maxTutors || null,
+            })),
+        ),
+      db.academy
+        .findMany({
+          take: 5,
+          orderBy: { createdAt: "desc" },
+          include: {
+            admin: { include: { user: true } },
+            saasPlan: true,
+          },
+        })
+        .then((academies) =>
+          academies.map((a) => ({
+            id: a.id,
+            name: a.name,
+            adminName: a.admin?.user.name || null,
+            createdAt: a.createdAt,
+            planName: a.saasPlan?.name || null,
+          })),
+        ),
+    ]);
 
   return (
     <AdminDashboardClient

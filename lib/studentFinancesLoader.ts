@@ -1,4 +1,5 @@
 import db from "@/lib/prisma";
+import dayjs from "@/lib/dayjs";
 import { PaymentStatus } from "@/types/payment";
 import { SubscriptionStatus } from "@/types/subscription";
 import type { SubscriptionCycleState } from "@/types/studentFinances";
@@ -39,44 +40,45 @@ export interface AcademyStudentFinancialRow {
 export async function loadAcademyStudentFinancialRows(
   academyId: number,
 ): Promise<AcademyStudentFinancialRow[]> {
-  const academy = await db.academy.findUnique({
-    where: { id: academyId },
-    select: { defaultCurrencyId: true },
-  });
+  const [academy, rates, memberships] = await Promise.all([
+    db.academy.findUnique({
+      where: { id: academyId },
+      select: { defaultCurrencyId: true },
+    }),
+    db.academyCurrencyRate.findMany({ where: { academyId } }),
+    db.groupStudent.findMany({
+      where: { active: true, group: { academyId, active: true } },
+      select: {
+        active: true,
+        student: {
+          select: { id: true, user: { select: { name: true, phone: true } } },
+        },
+        group: { select: { id: true, title: true, active: true } },
+        subscriptions: {
+          where: { status: SubscriptionStatus.active },
+          select: {
+            id: true,
+            planId: true,
+            price: true,
+            currencyId: true,
+            sessionCount: true,
+            billingCycle: true,
+            startDate: true,
+            endDate: true,
+            nextBillingDate: true,
+            plan: { select: { title: true } },
+          },
+        },
+      },
+    }),
+  ]);
   if (!academy?.defaultCurrencyId) {
     throw new Error("العملة الافتراضية غير محددة");
   }
   const defaultCurrencyId = academy.defaultCurrencyId;
 
-  const rates = await db.academyCurrencyRate.findMany({ where: { academyId } });
   const rateMap = new Map<number, number>();
   rates.forEach((r) => rateMap.set(r.currencyId, r.rate));
-
-  const memberships = await db.groupStudent.findMany({
-    where: { group: { academyId } },
-    select: {
-      active: true,
-      student: {
-        select: { id: true, user: { select: { name: true, phone: true } } },
-      },
-      group: { select: { id: true, title: true, active: true } },
-      subscriptions: {
-        where: { status: SubscriptionStatus.active },
-        select: {
-          id: true,
-          planId: true,
-          price: true,
-          currencyId: true,
-          sessionCount: true,
-          billingCycle: true,
-          startDate: true,
-          endDate: true,
-          nextBillingDate: true,
-          plan: { select: { title: true } },
-        },
-      },
-    },
-  });
 
   const subInputs: { sub: SubInput; studentId: number }[] = [];
   const studentIds = new Set<number>();
@@ -111,9 +113,31 @@ export async function loadAcademyStudentFinancialRows(
   }
   if (subInputs.length === 0) return [];
 
+  const now = new Date();
+  const activeGroupIds = Array.from(
+    new Set(subInputs.map(({ sub }) => sub.groupId)),
+  );
+  const earliestSubscriptionStart = subInputs.reduce(
+    (earliest, { sub }) =>
+      sub.startDate.getTime() < earliest.getTime() ? sub.startDate : earliest,
+    subInputs[0].sub.startDate,
+  );
+  const earliestDayStart = dayjs(earliestSubscriptionStart)
+    .startOf("day")
+    .toDate();
+  const endOfToday = dayjs(now).endOf("day").toDate();
+
   const [participants, paidRevenues] = await Promise.all([
     db.sessionParticipant.findMany({
-      where: { studentId: { in: Array.from(studentIds) } },
+      where: {
+        studentId: { in: Array.from(studentIds) },
+        session: {
+          groupId: { in: activeGroupIds },
+          cancelledBy: null,
+          isTrial: false,
+          startTime: { gte: earliestDayStart, lte: endOfToday },
+        },
+      },
       select: {
         studentId: true,
         price: true,
@@ -166,7 +190,6 @@ export async function loadAcademyStudentFinancialRows(
     paidBySub.set(r.subscriptionId, (paidBySub.get(r.subscriptionId) ?? 0) + amount);
   }
 
-  const now = new Date();
   const rows: AcademyStudentFinancialRow[] = [];
   for (const { sub, studentId } of subInputs) {
     const student = studentById.get(studentId);

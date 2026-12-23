@@ -45,33 +45,39 @@ export async function getGroupOverview(where: Prisma.GroupWhereInput) {
   });
 
   const groupIds = groups.map((g) => g.id);
-  const sessions = await db.session.findMany({
-    where: { groupId: { in: groupIds } },
-    select: { startTime: true, groupId: true },
-  });
-
-  const sessionDatesByGroup = new Map<number, dayjs.Dayjs[]>();
-  for (const session of sessions) {
-    const dates = sessionDatesByGroup.get(session.groupId) ?? [];
-    dates.push(dayjs.utc(session.startTime));
-    sessionDatesByGroup.set(session.groupId, dates);
-  }
-
   const now = dayjs.utc();
 
+  const [nextSessions, latestSessions] = await Promise.all([
+    db.session.groupBy({
+      by: ["groupId"],
+      where: {
+        groupId: { in: groupIds },
+        startTime: { gt: now.toDate() },
+      },
+      _min: { startTime: true },
+    }),
+    db.session.groupBy({
+      by: ["groupId"],
+      where: {
+        groupId: { in: groupIds },
+        startTime: { lte: now.toDate() },
+      },
+      _max: { startTime: true },
+    }),
+  ]);
+
+  const nextSessionByGroup = new Map(
+    nextSessions.map((row) => [row.groupId, row._min.startTime]),
+  );
+  const latestSessionByGroup = new Map(
+    latestSessions.map((row) => [row.groupId, row._max.startTime]),
+  );
+
   const transformed: DashboardGroup[] = groups.map((g) => {
-    const dates = sessionDatesByGroup.get(g.id) ?? [];
-    dates.sort((a, b) => a.valueOf() - b.valueOf());
-
-    const futureDates = dates.filter((d) => d.valueOf() > now.valueOf());
     const nextSessionDate =
-      futureDates.length > 0 ? futureDates[0].toISOString() : null;
-
-    const pastDates = dates.filter((d) => d.valueOf() <= now.valueOf());
+      nextSessionByGroup.get(g.id)?.toISOString() ?? null;
     const latestSessionDate =
-      pastDates.length > 0
-        ? pastDates[pastDates.length - 1].toISOString()
-        : null;
+      latestSessionByGroup.get(g.id)?.toISOString() ?? null;
 
     const activeMembers = g.members.filter((m) => m.active);
     return {

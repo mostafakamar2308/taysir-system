@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readFile } from "fs/promises";
+import { createReadStream } from "fs";
+import { stat } from "fs/promises";
+import { Readable } from "stream";
 import db from "@/lib/prisma";
 import { user } from "@/lib/auth";
 import { Role } from "@/types/user";
@@ -180,11 +182,19 @@ export async function GET(
 
   // 3. Stream the file
   try {
-    const fileBuffer = await readFile(filePath);
-    return new NextResponse(fileBuffer, {
+    const fileStat = await stat(filePath);
+    if (!fileStat.isFile()) {
+      return NextResponse.json(
+        { error: "الملف غير موجود على الخادم" },
+        { status: 404 },
+      );
+    }
+    const stream = Readable.toWeb(createReadStream(filePath));
+    return new NextResponse(stream as unknown as ReadableStream, {
       headers: {
         "Content-Disposition": `attachment; filename="${encodeURIComponent(originalName)}"`,
         "Content-Type": "application/octet-stream",
+        "Content-Length": String(fileStat.size),
       },
     });
   } catch {

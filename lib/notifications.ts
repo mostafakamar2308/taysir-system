@@ -1,16 +1,35 @@
 import webpush from "web-push";
 import db from "@/lib/prisma";
+import { getVapidConfig } from "@/lib/push-config";
 
-webpush.setVapidDetails(
-  process.env.VAPID_SUBJECT!,
-  process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
-  process.env.VAPID_PRIVATE_KEY!,
-);
+let lastConfigError: string | null = null;
+
+function configureWebPush(): boolean {
+  const { config, error } = getVapidConfig();
+  if (!config) {
+    if (lastConfigError !== error) {
+      console.error(`Push notifications disabled: ${error}`);
+      lastConfigError = error ?? "unknown configuration error";
+    }
+    return false;
+  }
+
+  lastConfigError = null;
+  try {
+    webpush.setVapidDetails(config.subject, config.publicKey, config.privateKey);
+    return true;
+  } catch (err) {
+    console.error("Push notifications disabled:", err);
+    return false;
+  }
+}
 
 export async function sendPushNotification(
   userId: number,
   payload: { title: string; body: string; icon?: string; url?: string },
 ) {
+  if (!configureWebPush()) return;
+
   const subscriptions = await db.pushSubscription.findMany({
     where: { userId },
   });

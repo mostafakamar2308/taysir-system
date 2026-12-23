@@ -136,7 +136,7 @@ export default function ProfileClient({ user }: { user: User }) {
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>الاسم الكامل</Label>
+              <Label>الاسم بالكامل</Label>
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="space-y-2">

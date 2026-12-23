@@ -1,22 +1,29 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-} from "recharts";
 import { Eye } from "lucide-react";
 import SessionManagementDetailPanel from "./sessionDetailPanel"; // updated import
+
+const chartFallback = (
+  <div className="h-[250px] w-full animate-pulse rounded bg-muted" />
+);
+
+const CancellationPieChart = dynamic(
+  () => import("./sessionManagementCharts").then((m) => m.CancellationPieChart),
+  { ssr: false, loading: () => chartFallback },
+);
+const SessionBarChart = dynamic(
+  () => import("./sessionManagementCharts").then((m) => m.SessionBarChart),
+  { ssr: false, loading: () => chartFallback },
+);
+const RatingPieChart = dynamic(
+  () => import("./sessionManagementCharts").then((m) => m.RatingPieChart),
+  { ssr: false, loading: () => chartFallback },
+);
 
 interface Stats {
   totalSessions: number;
@@ -87,8 +94,6 @@ const dayNames = [
   "السبت",
 ];
 const hourLabels = Array.from({ length: 24 }, (_, i) => `${i}:00`);
-const COLORS = ["#10b981", "#f59e0b", "#ef4444", "#6366f1"];
-
 export default function SessionsManagementClient(props: Props) {
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(
     null,
@@ -141,26 +146,7 @@ export default function SessionsManagementClient(props: Props) {
           <CardTitle className="text-base">تحليل الإلغاء</CardTitle>
         </CardHeader>
         <CardContent>
-          <PieChart width={300} height={200}>
-            <Pie
-              data={cancelDistData}
-              cx="50%"
-              cy="50%"
-              outerRadius={80}
-              dataKey="value"
-              label={({ name, percent }) =>
-                percent ? `${name} ${(percent * 100).toFixed(0)}%` : `${name}`
-              }
-            >
-              {cancelDistData.map((_, index) => (
-                <Cell
-                  key={`cell-${index}`}
-                  fill={COLORS[index % COLORS.length]}
-                />
-              ))}
-            </Pie>
-            <Tooltip />
-          </PieChart>
+          <CancellationPieChart data={cancelDistData} />
         </CardContent>
       </Card>
 
@@ -171,13 +157,7 @@ export default function SessionsManagementClient(props: Props) {
             <CardTitle className="text-base">حجم الحصص حسب اليوم</CardTitle>
           </CardHeader>
           <CardContent>
-            <BarChart width={400} height={250} data={dayChartData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="name" />
-              <YAxis allowDecimals={false} />
-              <Tooltip />
-              <Bar dataKey="count" fill="#3b82f6" />
-            </BarChart>
+            <SessionBarChart data={dayChartData} color="#3b82f6" />
           </CardContent>
         </Card>
         <Card>
@@ -185,13 +165,11 @@ export default function SessionsManagementClient(props: Props) {
             <CardTitle className="text-base">حجم الحصص حسب الساعة</CardTitle>
           </CardHeader>
           <CardContent>
-            <BarChart width={400} height={250} data={hourChartData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="name" interval={2} />
-              <YAxis allowDecimals={false} />
-              <Tooltip />
-              <Bar dataKey="count" fill="#10b981" />
-            </BarChart>
+            <SessionBarChart
+              data={hourChartData}
+              color="#10b981"
+              xInterval={2}
+            />
           </CardContent>
         </Card>
       </div>
@@ -213,24 +191,7 @@ export default function SessionsManagementClient(props: Props) {
             <CardTitle className="text-base">توزيع التقييمات</CardTitle>
           </CardHeader>
           <CardContent>
-            <PieChart width={300} height={200}>
-              <Pie
-                data={ratingDistData}
-                cx="50%"
-                cy="50%"
-                outerRadius={80}
-                dataKey="value"
-                label
-              >
-                {ratingDistData.map((_, index) => (
-                  <Cell
-                    key={`cell-${index}`}
-                    fill={COLORS[index % COLORS.length]}
-                  />
-                ))}
-              </Pie>
-              <Tooltip />
-            </PieChart>
+            <RatingPieChart data={ratingDistData} />
           </CardContent>
         </Card>
       </div>

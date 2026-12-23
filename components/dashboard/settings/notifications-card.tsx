@@ -23,8 +23,15 @@ import { usePushNotifications } from "@/hooks/use-push-notifications";
  * only needs to surface state and the two actions.
  */
 export default function NotificationSettingsCard() {
-  const { supported, permission, subscribed, loading, enable, disable } =
-    usePushNotifications();
+  const {
+    supported,
+    checking,
+    permission,
+    subscribed,
+    loading,
+    enable,
+    disable,
+  } = usePushNotifications();
   const { toast } = useToast();
   const [pending, setPending] = useState<"enable" | "disable" | null>(null);
 
@@ -57,15 +64,17 @@ export default function NotificationSettingsCard() {
     }
   };
 
-  const busy = loading || pending !== null;
+  const busy = loading || checking || pending !== null;
 
-  const statusLabel = !supported
-    ? "غير مدعوم"
-    : permission === "denied"
-      ? "محظور من المتصفح"
-      : subscribed
-        ? "مفعّل"
-        : "غير مفعّل";
+  const statusLabel = checking
+    ? "جاري التحقق..."
+    : !supported
+      ? "غير مدعوم"
+      : permission === "denied"
+        ? "محظور من المتصفح"
+        : subscribed
+          ? "مفعّل"
+          : "غير مفعّل";
 
   return (
     <Card>
@@ -91,9 +100,10 @@ export default function NotificationSettingsCard() {
           )}
         </div>
 
-        {!supported && (
+        {!checking && !supported && (
           <p className="text-xs text-muted-foreground">
-            هذا المتصفح لا يدعم إشعارات الدفع، أو أن مفتاح VAPID غير مُعرّف.
+            هذا المتصفح لا يدعم إشعارات الدفع، أو لم يتم إعداد مفاتيح VAPID على
+            الخادم.
           </p>
         )}
 

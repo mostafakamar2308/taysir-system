@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 
-interface User {
+export interface User {
   id: string;
   email: string;
   name: string;
@@ -25,43 +25,49 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+export const AuthProvider: React.FC<{
+  children: React.ReactNode;
+  initialUser?: User | null;
+}> = ({ children, initialUser }) => {
+  const [user, setUser] = useState<User | null>(initialUser ?? null);
+  const [isLoading, setIsLoading] = useState(initialUser === undefined);
   const router = useRouter();
 
   useEffect(() => {
+    if (initialUser !== undefined) return;
+
+    let active = true;
     const fetchUser = async () => {
       try {
         const res = await fetch("/api/auth/me");
         if (res.ok) {
           const data = await res.json();
-          setUser(data.user);
-        } else {
+          if (active) setUser(data.user);
+        } else if (active) {
           setUser(null);
         }
       } catch (error) {
         console.log(error);
-
-        setUser(null);
+        if (active) setUser(null);
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
-    fetchUser();
-  }, []);
+    void fetchUser();
+    return () => {
+      active = false;
+    };
+  }, [initialUser]);
 
   const logout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
     router.push("/login");
   }, [router]);
+
   return (
     <AuthContext.Provider value={{ logout, isLoading, user }}>
-      {" "}
-      {children}{" "}
+      {children}
     </AuthContext.Provider>
   );
 };

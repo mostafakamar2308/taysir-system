@@ -8,10 +8,7 @@ import { PaymentStatus } from "@/types/payment";
 import { HistoryActionType } from "@/types/history";
 import DashboardClient from "@/components/dashboard/overview/viewer";
 import { countActiveInPeriod } from "@/lib/history";
-import {
-  getAcademyStudentFinancialRows,
-  getRemainingSessionsForStudents,
-} from "@/actions/studentFinances";
+import { getAcademyStudentFinancialRows } from "@/actions/studentFinances";
 import { getFeatureUsage } from "@/lib/featureUsage";
 
 export default async function DashboardPage() {
@@ -31,30 +28,15 @@ export default async function DashboardPage() {
   const startOfLastMonth = startOfMonth.subtract(1, "month");
   const endOfLastMonth = endOfMonth.subtract(1, "month");
 
-  const academy = await db.academy.findUnique({
-    where: { id: academyId },
-    include: { defaultCurrency: true },
-  });
+  const thirtyDaysAgo = now.subtract(30, "day");
+  const sixtyDaysAgo = now.subtract(60, "day");
+  const todayStart = today.toDate();
+  const todayEnd = today.add(1, "day").toDate();
 
-  if (!academy || !academy.defaultCurrency) redirect("/login");
-
-  const defaultCurrencyId = academy.defaultCurrencyId!;
-  const defaultCurrencyCode = academy.defaultCurrency.code;
-
-  const rates = await db.academyCurrencyRate.findMany({ where: { academyId } });
-  const rateMap = new Map<number, number>();
-  rates.forEach((r) => rateMap.set(r.currencyId, r.rate));
-  const convertToDefault = (amount: number, currencyId: number) => {
-    if (currencyId === defaultCurrencyId) return amount;
-    const rate = rateMap.get(currencyId);
-    if (!rate) return amount;
-    return amount * rate;
-  };
-
-  const costCenters = await db.costCenter.findMany();
-
-  // ---- Stats (unchanged queries work because they don't touch attendance) ----
   const [
+    academy,
+    rates,
+    costCenters,
     totalStudents,
     totalStudentsPrev,
     subscribedStudents,
@@ -69,7 +51,33 @@ export default async function DashboardPage() {
     activeTutorsPrev,
     totalSupervisors,
     supervisorsPrev,
+    revenuesThisMonth,
+    revenuesPrevMonth,
+    expensesThisMonth,
+    expensesPrevMonth,
+    leadToTrialCount,
+    leadToTrialCountPrev,
+    trialToSubscribedCount,
+    trialToSubscribedCountPrev,
+    totalLeadsLast30,
+    totalLeadsPrev30,
+    totalTrialsLast30,
+    totalTrialsPrev30,
+    atRiskStudents,
+    todaySessionsRaw,
+    financeRes,
+    tutors,
+    currencies,
+    specialities,
+    allStudents,
+    featureUsage,
   ] = await Promise.all([
+    db.academy.findUnique({
+      where: { id: academyId },
+      include: { defaultCurrency: true },
+    }),
+    db.academyCurrencyRate.findMany({ where: { academyId } }),
+    db.costCenter.findMany(),
     db.student.count({ where: { academyId } }),
     db.student.count({
       where: { academyId, createdAt: { lt: startOfMonth.toDate() } },
@@ -127,127 +135,182 @@ export default async function DashboardPage() {
     db.supervisor.count({
       where: { academyId, createdAt: { lt: startOfMonth.toDate() } },
     }),
+    db.revenue.findMany({
+      where: {
+        student: { academyId },
+        createdAt: { gte: startOfMonth.toDate(), lte: endOfMonth.toDate() },
+        status: PaymentStatus.PAID,
+      },
+      select: { amount: true, currencyId: true },
+    }),
+    db.revenue.findMany({
+      where: {
+        student: { academyId },
+        createdAt: {
+          gte: startOfLastMonth.toDate(),
+          lte: endOfLastMonth.toDate(),
+        },
+        status: PaymentStatus.PAID,
+      },
+      select: { amount: true, currencyId: true },
+    }),
+    db.expense.findMany({
+      where: {
+        academyId,
+        date: { gte: startOfMonth.toDate(), lte: endOfMonth.toDate() },
+        status: PaymentStatus.PAID,
+      },
+      select: { amount: true, currencyId: true },
+    }),
+    db.expense.findMany({
+      where: {
+        academyId,
+        date: { gte: startOfLastMonth.toDate(), lte: endOfLastMonth.toDate() },
+        status: PaymentStatus.PAID,
+      },
+      select: { amount: true, currencyId: true },
+    }),
+    db.history.count({
+      where: {
+        academyId,
+        action: HistoryActionType.LeadToTrial,
+        createdAt: { gte: thirtyDaysAgo.toDate(), lt: now.toDate() },
+      },
+    }),
+    db.history.count({
+      where: {
+        academyId,
+        action: HistoryActionType.LeadToTrial,
+        createdAt: { gte: sixtyDaysAgo.toDate(), lt: thirtyDaysAgo.toDate() },
+      },
+    }),
+    db.history.count({
+      where: {
+        academyId,
+        action: HistoryActionType.TrialToSubscription,
+        createdAt: { gte: thirtyDaysAgo.toDate(), lt: now.toDate() },
+      },
+    }),
+    db.history.count({
+      where: {
+        academyId,
+        action: HistoryActionType.TrialToSubscription,
+        createdAt: { gte: sixtyDaysAgo.toDate(), lt: thirtyDaysAgo.toDate() },
+      },
+    }),
+    countActiveInPeriod(
+      academyId,
+      thirtyDaysAgo.toDate(),
+      now.toDate(),
+      HistoryActionType.LeadCreated,
+      [HistoryActionType.LeadToTrial, HistoryActionType.LeadToSubscription],
+    ),
+    countActiveInPeriod(
+      academyId,
+      sixtyDaysAgo.toDate(),
+      thirtyDaysAgo.toDate(),
+      HistoryActionType.LeadCreated,
+      [HistoryActionType.LeadToTrial, HistoryActionType.LeadToSubscription],
+    ),
+    countActiveInPeriod(
+      academyId,
+      thirtyDaysAgo.toDate(),
+      now.toDate(),
+      HistoryActionType.LeadToTrial,
+      [HistoryActionType.TrialToSubscription],
+    ),
+    countActiveInPeriod(
+      academyId,
+      sixtyDaysAgo.toDate(),
+      thirtyDaysAgo.toDate(),
+      HistoryActionType.LeadToTrial,
+      [HistoryActionType.TrialToSubscription],
+    ),
+    db.$queryRaw<
+      { id: number; name: string; phone: string | null; reason: string }[]
+    >`
+      SELECT s.id, u.name, u.phone, 'غياب بدون عذر' as reason
+      FROM "Student" s
+      JOIN "User" u ON s."userId" = u.id
+      JOIN "SessionParticipant" sp ON sp."studentId" = s.id
+      JOIN "Session" sess ON sess.id = sp."sessionId"
+      WHERE s."academyId" = ${academyId}
+        AND s.status = ${StudentStatus.subscribed}
+        AND sp."studentAttendanceStatus" = ${AttendanceStatus.ABSENT_UNEXCUSED}
+        AND sess."startTime" = (
+          SELECT MAX(sess2."startTime")
+          FROM "Session" sess2
+          JOIN "SessionParticipant" sp2 ON sp2."sessionId" = sess2.id
+          WHERE sp2."studentId" = s.id AND sess2."startTime" <= NOW()
+        )
+      LIMIT 100;
+    `,
+    db.session.findMany({
+      where: {
+        academyId,
+        startTime: { gte: todayStart, lt: todayEnd },
+        cancelledBy: null,
+      },
+      include: {
+        group: { include: { currentTutor: { include: { user: true } } } },
+        participants: {
+          include: {
+            student: {
+              select: {
+                id: true,
+                user: { select: { name: true, phone: true } },
+              },
+            },
+            report: true,
+          },
+        },
+      },
+    }),
+    getAcademyStudentFinancialRows(),
+    db.tutor.findMany({
+      where: { academyId, active: true },
+      include: { user: true },
+    }),
+    db.currency.findMany(),
+    db.speciality.findMany(),
+    db.student.findMany({
+      where: { academyId },
+      include: { user: { select: { name: true } } },
+    }),
+    getFeatureUsage(academyId),
   ]);
 
-  // Revenues & Expenses (unchanged)
-  const revenuesThisMonth = await db.revenue.findMany({
-    where: {
-      student: { academyId },
-      createdAt: { gte: startOfMonth.toDate(), lte: endOfMonth.toDate() },
-      status: PaymentStatus.PAID,
-    },
-    select: { amount: true, currencyId: true },
-  });
+  if (!academy || !academy.defaultCurrency) redirect("/login");
+
+  const defaultCurrencyId = academy.defaultCurrencyId!;
+  const defaultCurrencyCode = academy.defaultCurrency.code;
+
+  const rateMap = new Map<number, number>();
+  rates.forEach((r) => rateMap.set(r.currencyId, r.rate));
+  const convertToDefault = (amount: number, currencyId: number) => {
+    if (currencyId === defaultCurrencyId) return amount;
+    const rate = rateMap.get(currencyId);
+    if (!rate) return amount;
+    return amount * rate;
+  };
+
   const revenueThisMonth = revenuesThisMonth.reduce(
     (sum, r) => sum + convertToDefault(r.amount, r.currencyId),
     0,
   );
-  const revenuesPrevMonth = await db.revenue.findMany({
-    where: {
-      student: { academyId },
-      createdAt: {
-        gte: startOfLastMonth.toDate(),
-        lte: endOfLastMonth.toDate(),
-      },
-      status: PaymentStatus.PAID,
-    },
-    select: { amount: true, currencyId: true },
-  });
   const revenuePrevMonth = revenuesPrevMonth.reduce(
     (sum, r) => sum + convertToDefault(r.amount, r.currencyId),
     0,
   );
-  const expensesThisMonth = await db.expense.findMany({
-    where: {
-      academyId,
-      date: { gte: startOfMonth.toDate(), lte: endOfMonth.toDate() },
-      status: PaymentStatus.PAID,
-    },
-    select: { amount: true, currencyId: true },
-  });
   const expenseThisMonth = expensesThisMonth.reduce(
     (sum, e) => sum + convertToDefault(e.amount, e.currencyId),
     0,
   );
-  const expensesPrevMonth = await db.expense.findMany({
-    where: {
-      academyId,
-      date: { gte: startOfLastMonth.toDate(), lte: endOfLastMonth.toDate() },
-      status: PaymentStatus.PAID,
-    },
-    select: { amount: true, currencyId: true },
-  });
   const expensePrevMonth = expensesPrevMonth.reduce(
     (sum, e) => sum + convertToDefault(e.amount, e.currencyId),
     0,
   );
 
-  // Conversion rates (unchanged)
-  const thirtyDaysAgo = now.subtract(30, "day");
-  const sixtyDaysAgo = now.subtract(60, "day");
-  const [
-    leadToTrialCount,
-    leadToTrialCountPrev,
-    trialToSubscribedCount,
-    trialToSubscribedCountPrev,
-  ] = await Promise.all([
-    db.history.count({
-      where: {
-        academyId,
-        action: HistoryActionType.LeadToTrial,
-        createdAt: { gte: thirtyDaysAgo.toDate(), lt: now.toDate() },
-      },
-    }),
-    db.history.count({
-      where: {
-        academyId,
-        action: HistoryActionType.LeadToTrial,
-        createdAt: { gte: sixtyDaysAgo.toDate(), lt: thirtyDaysAgo.toDate() },
-      },
-    }),
-    db.history.count({
-      where: {
-        academyId,
-        action: HistoryActionType.TrialToSubscription,
-        createdAt: { gte: thirtyDaysAgo.toDate(), lt: now.toDate() },
-      },
-    }),
-    db.history.count({
-      where: {
-        academyId,
-        action: HistoryActionType.TrialToSubscription,
-        createdAt: { gte: sixtyDaysAgo.toDate(), lt: thirtyDaysAgo.toDate() },
-      },
-    }),
-  ]);
-  const totalLeadsLast30 = await countActiveInPeriod(
-    academyId,
-    thirtyDaysAgo.toDate(),
-    now.toDate(),
-    HistoryActionType.LeadCreated,
-    [HistoryActionType.LeadToTrial, HistoryActionType.LeadToSubscription],
-  );
-  const totalLeadsPrev30 = await countActiveInPeriod(
-    academyId,
-    sixtyDaysAgo.toDate(),
-    thirtyDaysAgo.toDate(),
-    HistoryActionType.LeadCreated,
-    [HistoryActionType.LeadToTrial, HistoryActionType.LeadToSubscription],
-  );
-  const totalTrialsLast30 = await countActiveInPeriod(
-    academyId,
-    thirtyDaysAgo.toDate(),
-    now.toDate(),
-    HistoryActionType.LeadToTrial,
-    [HistoryActionType.TrialToSubscription],
-  );
-  const totalTrialsPrev30 = await countActiveInPeriod(
-    academyId,
-    sixtyDaysAgo.toDate(),
-    thirtyDaysAgo.toDate(),
-    HistoryActionType.LeadToTrial,
-    [HistoryActionType.TrialToSubscription],
-  );
   const leadToTrialRate =
     totalLeadsLast30 > 0 ? (leadToTrialCount / totalLeadsLast30) * 100 : 0;
   const leadToTrialRatePrev =
@@ -261,51 +324,6 @@ export default async function DashboardPage() {
       ? (trialToSubscribedCountPrev / totalTrialsPrev30) * 100
       : 0;
 
-  // ---- At-risk students (adapted to SessionParticipant) ----
-  const atRiskStudents = await db.$queryRaw<
-    { id: number; name: string; phone: string | null; reason: string }[]
-  >`
-    SELECT s.id, u.name, u.phone, 'غياب بدون عذر' as reason
-    FROM "Student" s
-    JOIN "User" u ON s."userId" = u.id
-    JOIN "SessionParticipant" sp ON sp."studentId" = s.id
-    JOIN "Session" sess ON sess.id = sp."sessionId"
-    WHERE s."academyId" = ${academyId}
-      AND s.status = ${StudentStatus.subscribed}
-      AND sp."studentAttendanceStatus" = ${AttendanceStatus.ABSENT_UNEXCUSED}
-      AND sess."startTime" = (
-        SELECT MAX(sess2."startTime")
-        FROM "Session" sess2
-        JOIN "SessionParticipant" sp2 ON sp2."sessionId" = sess2.id
-        WHERE sp2."studentId" = s.id AND sess2."startTime" <= NOW()
-      )
-    LIMIT 100;
-  `;
-
-  // ---- Today's sessions for attendance/report sheets ----
-  const todayStart = today.toDate();
-  const todayEnd = today.add(1, "day").toDate();
-
-  const todaySessionsRaw = await db.session.findMany({
-    where: {
-      academyId,
-      startTime: { gte: todayStart, lt: todayEnd },
-      cancelledBy: null,
-    },
-    include: {
-      group: { include: { currentTutor: { include: { user: true } } } },
-      participants: {
-        include: {
-          student: {
-            select: { id: true, user: { select: { name: true, phone: true } } },
-          },
-          report: true,
-        },
-      },
-    },
-  });
-
-  // Flatten: sessions missing attendance for any participant
   const attendanceSheet = todaySessionsRaw.flatMap((sess) =>
     sess.participants
       .filter((p) => p.studentAttendanceStatus === null)
@@ -320,7 +338,6 @@ export default async function DashboardPage() {
       })),
   );
 
-  // Absent participants today
   const absentSessions = todaySessionsRaw.flatMap((sess) =>
     sess.participants
       .filter(
@@ -342,7 +359,6 @@ export default async function DashboardPage() {
       })),
   );
 
-  // Reports sheet: participants who attended but have no report
   const sessionsWithoutReport = todaySessionsRaw.flatMap((sess) =>
     sess.participants
       .filter(
@@ -364,7 +380,6 @@ export default async function DashboardPage() {
       })),
   );
 
-  // Recording sheet: today's completed sessions without a recorded link
   const completedNow = now.toDate().getTime();
   const sessionsWithoutRecording = todaySessionsRaw.flatMap((sess) =>
     sess.recordingLink || sess.startTime.getTime() >= completedNow
@@ -380,12 +395,8 @@ export default async function DashboardPage() {
         })),
   );
 
-  // ---- Reconciliation (canonical engine rows) ----
-  const financeRes = await getAcademyStudentFinancialRows();
-  const financeRows = financeRes.ok ? financeRes.data ?? [] : [];
+  const financeRows = financeRes.ok ? (financeRes.data ?? []) : [];
 
-  // Late payments: net amount actually due now (price net of payments +
-  // unbilled extra sessions), not the raw plan price.
   const latePayments = financeRows
     .filter((r) => r.overdueAmount > 0)
     .map((r) => ({
@@ -398,8 +409,6 @@ export default async function DashboardPage() {
     }))
     .sort((a, b) => b.daysOverdue - a.daysOverdue);
 
-  // Near end: billing date within a week, plus any subscription whose
-  // sessions ran out while still active.
   const nearEndSubscriptions = financeRows
     .filter(
       (r) =>
@@ -423,7 +432,15 @@ export default async function DashboardPage() {
       sessionsExhausted: r.sessionsExhausted,
     }));
 
-  // ---- Helper & stats ----
+  const remainingMap = new Map<number, number | null>();
+  for (const row of financeRows) {
+    if (row.sessionCount == null) continue;
+    remainingMap.set(
+      row.studentId,
+      (remainingMap.get(row.studentId) ?? 0) + (row.sessionsRemaining ?? 0),
+    );
+  }
+
   const calcPercentChange = (current: number, previous: number) => {
     if (previous === 0) return current > 0 ? 100 : 0;
     return ((current - previous) / previous) * 100;
@@ -476,29 +493,11 @@ export default async function DashboardPage() {
     },
   };
 
-  // ---- Additional data for modals ----
-  const tutors = await db.tutor.findMany({
-    where: { academyId, active: true },
-    include: { user: true },
-  });
-  const currencies = await db.currency.findMany();
-  const specialities = await db.speciality.findMany();
-  const allStudents = await db.student.findMany({
-    where: { academyId },
-    include: { user: { select: { name: true } } },
-  });
-  const remainingRes = await getRemainingSessionsForStudents(
-    allStudents.map((s) => s.id),
-  );
-  const remainingMap = remainingRes.ok
-    ? remainingRes.data ?? new Map<number, number | null>()
-    : new Map<number, number | null>();
-
   return (
     <DashboardClient
       costCenters={costCenters}
       stats={stats}
-      featureUsage={(await getFeatureUsage(academyId)).map((u) => ({
+      featureUsage={featureUsage.map((u) => ({
         feature: u.feature,
         count: u.count,
       }))}

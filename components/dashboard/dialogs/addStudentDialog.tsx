@@ -43,12 +43,12 @@ import { normalizeUsername, usernameBaseFromName } from "@/lib/username";
 import { cn } from "@/lib/utils";
 
 interface AddStudentDialogProps {
-  // Kept for backward-compatibility with existing callers (unused; the dialog
-  // fetches up-to-date tutors/groups/plans itself on open).
   tutors?: { id: number; name: string | null }[];
   currencies: { id: number; name: string }[];
   academyId?: number;
   children?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 // ── Local option types (client-side slice of the server actions) ──
@@ -120,9 +120,16 @@ export default function AddStudentDialog({
   currencies,
   academyId,
   children,
+  open,
+  onOpenChange,
 }: AddStudentDialogProps) {
   const t = useTranslations("AddStudentDialog");
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const openState = open ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (open === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
   const router = useRouter();
@@ -238,7 +245,7 @@ export default function AddStudentDialog({
 
   // Fetch tutor/group/plan options fresh each time the dialog opens.
   useEffect(() => {
-    if (!open) return;
+    if (!openState) return;
     let cancelled = false;
     (async () => {
       const [gRes, tRes, pRes] = await Promise.all([
@@ -254,7 +261,7 @@ export default function AddStudentDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, academyId]);
+  }, [openState, academyId]);
 
   // Re-distribute the paid amount whenever enrollments change is intentionally
   // NOT done via an effect: the same payment block derives fallback shares from
@@ -482,19 +489,13 @@ export default function AddStudentDialog({
 
   return (
     <Dialog
-      open={open}
+      open={openState}
       onOpenChange={(next) => {
         setOpen(next);
         if (next) reset();
       }}
     >
-      <DialogTrigger asChild>
-        {children || (
-          <Button size="sm" className="gap-1">
-            <Plus className="h-4 w-4" /> {t("triggerLabel")}
-          </Button>
-        )}
-      </DialogTrigger>
+      {children ? <DialogTrigger asChild>{children}</DialogTrigger> : null}
       <DialogContent
         className="max-w-3xl max-h-[90vh] overflow-y-auto"
         dir="rtl"

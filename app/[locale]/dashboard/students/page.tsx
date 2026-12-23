@@ -7,6 +7,7 @@ import type { SortDir, SortField } from "@/types/lib";
 import type { Prisma } from "@/generated/prisma/client";
 import { SubscriptionStatus } from "@/types/subscription";
 import { countSessionsUsed } from "@/lib/studentFinances";
+import dayjs from "@/lib/dayjs";
 
 const VALID_SORT_FIELDS: SortField[] = ["name", "age", "status"];
 const VALID_SORT_DIRS: SortDir[] = ["asc", "desc"];
@@ -87,7 +88,15 @@ export default async function StudentsPage({
       ? { user: { name: sortDir } }
       : { [sortField]: sortDir };
 
-  const [totalCount, students] = await Promise.all([
+  const [
+    totalCount,
+    students,
+    tutors,
+    countryRows,
+    groupRows,
+    statusCounts,
+    currencies,
+  ] = await Promise.all([
     db.student.count({ where }),
     db.student.findMany({
       where,
@@ -110,26 +119,11 @@ export default async function StudentsPage({
             },
             subscriptions: {
               where: { status: SubscriptionStatus.active },
-              select: { id: true, sessionCount: true, startDate: true, endDate: true },
-            },
-          },
-        },
-        sessionParticipants: {
-          where: {
-            session: {
-              cancelledBy: null,
-              isTrial: false,
-              startTime: { lte: new Date() },
-            },
-          },
-          select: {
-            price: true,
-            session: {
               select: {
-                startTime: true,
-                groupId: true,
-                cancelledBy: true,
-                isTrial: true,
+                id: true,
+                sessionCount: true,
+                startDate: true,
+                endDate: true,
               },
             },
           },
@@ -139,7 +133,86 @@ export default async function StudentsPage({
       skip: (page - 1) * size,
       take: size,
     }),
+    db.tutor.findMany({
+      include: { user: true },
+      where: { active: true, academyId },
+    }),
+    db.student.findMany({
+      where: { academyId, country: { not: null } },
+      select: { country: true },
+      distinct: ["country"],
+    }),
+    db.group.findMany({
+      where: { academyId },
+      include: {
+        _count: { select: { members: { where: { active: true } } } },
+      },
+    }),
+    db.student.groupBy({
+      by: ["status"],
+      where: { academyId },
+      _count: { _all: true },
+    }),
+    db.currency.findMany({}),
   ]);
+
+  const countableStudentIds = new Set<number>();
+  const activeGroupIds = new Set<number>();
+  let earliestStart: Date | null = null;
+  for (const student of students) {
+    for (const membership of student.groupMemberships) {
+      for (const sub of membership.subscriptions) {
+        if (sub.sessionCount == null) continue;
+        countableStudentIds.add(student.id);
+        activeGroupIds.add(membership.group.id);
+        if (
+          !earliestStart ||
+          sub.startDate.getTime() < earliestStart.getTime()
+        ) {
+          earliestStart = sub.startDate;
+        }
+      }
+    }
+  }
+
+  const participantsByStudent = new Map<
+    number,
+    Parameters<typeof countSessionsUsed>[3]
+  >();
+  if (countableStudentIds.size > 0 && earliestStart) {
+    const now = new Date();
+    const participants = await db.sessionParticipant.findMany({
+      where: {
+        studentId: { in: Array.from(countableStudentIds) },
+        session: {
+          groupId: { in: Array.from(activeGroupIds) },
+          cancelledBy: null,
+          isTrial: false,
+          startTime: {
+            gte: dayjs(earliestStart).startOf("day").toDate(),
+            lte: dayjs(now).endOf("day").toDate(),
+          },
+        },
+      },
+      select: {
+        studentId: true,
+        price: true,
+        session: {
+          select: {
+            startTime: true,
+            groupId: true,
+            cancelledBy: true,
+            isTrial: true,
+          },
+        },
+      },
+    });
+    for (const participant of participants) {
+      const list = participantsByStudent.get(participant.studentId) ?? [];
+      list.push({ price: participant.price, session: participant.session });
+      participantsByStudent.set(participant.studentId, list);
+    }
+  }
 
   const transformedStudents: DashboardStudent[] = students.map((student) => {
     const groups = student.groupMemberships.map((m) => ({
@@ -151,6 +224,7 @@ export default async function StudentsPage({
     }));
     let sessionsTotal: number | null = 0;
     let sessionsUsed = 0;
+    const participants = participantsByStudent.get(student.id) ?? [];
     for (const m of student.groupMemberships) {
       for (const sub of m.subscriptions) {
         if (sub.sessionCount == null) continue;
@@ -159,7 +233,7 @@ export default async function StudentsPage({
           sub.startDate,
           sub.endDate,
           m.group.id,
-          student.sessionParticipants,
+          participants,
         );
       }
     }
@@ -179,29 +253,6 @@ export default async function StudentsPage({
       groups,
     };
   });
-
-  const [tutors, countryRows, groupRows, statusCounts, currencies] =
-    await Promise.all([
-      db.tutor.findMany({
-        include: { user: true },
-        where: { active: true, academyId },
-      }),
-      db.student.findMany({
-        where: { academyId, country: { not: null } },
-        select: { country: true },
-        distinct: ["country"],
-      }),
-      db.group.findMany({
-        where: { academyId },
-        include: { _count: { select: { members: { where: { active: true } } } } },
-      }),
-      db.student.groupBy({
-        by: ["status"],
-        where: { academyId },
-        _count: { _all: true },
-      }),
-      db.currency.findMany({}),
-    ]);
 
   const tutorOptions = tutors.map((t) => ({
     id: t.id,

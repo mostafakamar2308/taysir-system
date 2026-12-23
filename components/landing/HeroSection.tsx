@@ -3,7 +3,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { motion } from "framer-motion";
 import { ArrowLeft, ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import dashboardImage from "@/assets/dashboard-hero.png";
+import dashboardImage from "@/assets/dashboard-hero.webp";
+import Image from "next/image";
 import Link from "next/link";
 
 const HeroSection = () => {
@@ -80,11 +81,14 @@ const HeroSection = () => {
           className="mt-14 max-w-5xl mx-auto"
         >
           <div className="relative border-2 border-primary rounded-2xl overflow-hidden shadow-xl bg-card">
-            <img
-              src={dashboardImage.src}
+            <Image
+              src={dashboardImage}
               alt={t("hero.mainSubheadline")}
+              width={1408}
+              height={768}
+              priority
+              sizes="(max-width: 1024px) 100vw, 1024px"
               className="w-full h-auto"
-              loading="eager"
             />
             <div className="absolute inset-0 bg-linear-to-t from-background/20 to-transparent pointer-events-none" />
           </div>

@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,15 +12,39 @@ import {
   TrendingDown,
 } from "lucide-react";
 import dayjs from "@/lib/dayjs";
-import AddStudentDialog from "@/components/dashboard/dialogs/addStudentDialog";
-import AddTutorDialog from "@/components/dashboard/dialogs/addTutorDialog";
-import { AddSessionDialog } from "@/components/dashboard/sessions/AddSessionDialog";
-import { AddExpenseDialog } from "../dialogs/addExpenseDialog";
-import PayDueDialog from "../finances/payDueDialog";
 import { useState } from "react";
-import SendBulkMessagesDialog from "../common/SendBulkMessagesDialog";
 import { useTranslations } from "next-intl";
 import { FEATURES } from "@/lib/features";
+
+const AddStudentDialog = dynamic(
+  () => import("@/components/dashboard/dialogs/addStudentDialog"),
+  { ssr: false },
+);
+const AddTutorDialog = dynamic(
+  () => import("@/components/dashboard/dialogs/addTutorDialog"),
+  { ssr: false },
+);
+const AddSessionDialog = dynamic(
+  () =>
+    import("@/components/dashboard/sessions/AddSessionDialog").then(
+      (m) => m.AddSessionDialog,
+    ),
+  { ssr: false },
+);
+const AddExpenseDialog = dynamic(
+  () =>
+    import("@/components/dashboard/dialogs/addExpenseDialog").then(
+      (m) => m.AddExpenseDialog,
+    ),
+  { ssr: false },
+);
+const PayDueDialog = dynamic(() => import("../finances/payDueDialog"), {
+  ssr: false,
+});
+const SendBulkMessagesDialog = dynamic(
+  () => import("../common/SendBulkMessagesDialog"),
+  { ssr: false },
+);
 
 interface StatItem {
   value: number;
@@ -170,6 +195,10 @@ export default function DashboardClient(props: DashboardClientProps) {
 
   const [sendBulkMessages, setSendBulkMessages] = useState<BulkGroup>(null);
   const [addSessionOpen, setAddSessionOpen] = useState(false);
+  const [addStudentOpen, setAddStudentOpen] = useState(false);
+  const [addTutorOpen, setAddTutorOpen] = useState(false);
+  const [addExpenseOpen, setAddExpenseOpen] = useState(false);
+  const [payDueOpen, setPayDueOpen] = useState(false);
 
   const getBulkUsers = (): { phone: string }[] => {
     switch (sendBulkMessages) {
@@ -223,46 +252,21 @@ export default function DashboardClient(props: DashboardClientProps) {
           <CardTitle className="text-base">{t("quickActions")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          <AddStudentDialog
-            currencies={props.currencies}
-            tutors={props.tutors}
-            academyId={props.academyId}
-          >
-            <Button size="sm">
-              <Plus className="h-4 w-4 ml-2" /> {t("addStudent")}
-            </Button>
-          </AddStudentDialog>
-          <AddTutorDialog
-            currencies={props.currencies}
-            academyId={props.academyId}
-            specialities={props.specialities}
-          >
-            <Button size="sm">
-              <Plus className="h-4 w-4 ml-2" /> {t("addTutor")}
-            </Button>
-          </AddTutorDialog>
+          <Button size="sm" onClick={() => setAddStudentOpen(true)}>
+            <Plus className="h-4 w-4 ml-2" /> {t("addStudent")}
+          </Button>
+          <Button size="sm" onClick={() => setAddTutorOpen(true)}>
+            <Plus className="h-4 w-4 ml-2" /> {t("addTutor")}
+          </Button>
           <Button size="sm" onClick={() => setAddSessionOpen(true)}>
             <Plus className="h-4 w-4 ml-2" /> {t("addSession")}
           </Button>
-          <AddExpenseDialog
-            academyId={props.academyId}
-            costCenters={props.costCenters}
-            currencies={props.currencies}
-            tutors={props.tutors}
-          >
-            <Button size="sm">
-              <Plus className="h-4 w-4 ml-2" /> {t("addExpense")}
-            </Button>
-          </AddExpenseDialog>
-          <PayDueDialog
-            defaultCurrency={props.defaultCurrency}
-            students={props.students}
-            trigger={
-              <Button size="sm">
-                <Plus className="h-4 w-4 ml-2" /> {t("addRevenue")}
-              </Button>
-            }
-          />
+          <Button size="sm" onClick={() => setAddExpenseOpen(true)}>
+            <Plus className="h-4 w-4 ml-2" /> {t("addExpense")}
+          </Button>
+          <Button size="sm" onClick={() => setPayDueOpen(true)}>
+            <Plus className="h-4 w-4 ml-2" /> {t("addRevenue")}
+          </Button>
         </CardContent>
       </Card>
 
@@ -931,17 +935,57 @@ export default function DashboardClient(props: DashboardClientProps) {
         </CardContent>
       </Card>
 
-      <SendBulkMessagesDialog
-        open={!!sendBulkMessages}
-        setOpen={() => setSendBulkMessages(null)}
-        users={getBulkUsers()}
-      />
+      {sendBulkMessages !== null && (
+        <SendBulkMessagesDialog
+          open={!!sendBulkMessages}
+          setOpen={() => setSendBulkMessages(null)}
+          users={getBulkUsers()}
+        />
+      )}
 
-      <AddSessionDialog
-        open={addSessionOpen}
-        onOpenChange={setAddSessionOpen}
-        academyId={props.academyId}
-      />
+      {addSessionOpen && (
+        <AddSessionDialog
+          open={addSessionOpen}
+          onOpenChange={setAddSessionOpen}
+          academyId={props.academyId}
+        />
+      )}
+      {addStudentOpen && (
+        <AddStudentDialog
+          open={addStudentOpen}
+          onOpenChange={setAddStudentOpen}
+          currencies={props.currencies}
+          tutors={props.tutors}
+          academyId={props.academyId}
+        />
+      )}
+      {addTutorOpen && (
+        <AddTutorDialog
+          open={addTutorOpen}
+          onOpenChange={setAddTutorOpen}
+          currencies={props.currencies}
+          academyId={props.academyId}
+          specialities={props.specialities}
+        />
+      )}
+      {addExpenseOpen && (
+        <AddExpenseDialog
+          open={addExpenseOpen}
+          onOpenChange={setAddExpenseOpen}
+          academyId={props.academyId}
+          costCenters={props.costCenters}
+          currencies={props.currencies}
+          tutors={props.tutors}
+        />
+      )}
+      {payDueOpen && (
+        <PayDueDialog
+          open={payDueOpen}
+          onOpenChange={setPayDueOpen}
+          defaultCurrency={props.defaultCurrency}
+          students={props.students}
+        />
+      )}
     </div>
   );
 }

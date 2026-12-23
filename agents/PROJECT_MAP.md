@@ -142,7 +142,7 @@ trial-promotes → WhatsApp reminders (every 30 min) → report/recording remind
 | Feature | Who | User benefit | Business value | Refs |
 |---|---|---|---|---|
 | Real-time chat: tutor↔student + group, read/delivery, edits ≤15 min, online presence | Tutor/Student/Admin | Everything stays in-app | Keeps owner-tutor-student relationships captive | `components/dashboard/chat/**`, `server.ts` + `wss/handlers/{connection,messages}.ts` |
-| Web push notifications (PWA, installable, AR/EN, RTL) ⚠️ **server-side only — no client subscribes, so push never currently arrives** | all | Miss nothing while away | Engagement → retention | `lib/notifications.ts`, `public/sw.js`, `app/manifest.ts` — see `FEATURES.md` §9 item 1 |
+| Web push notifications (PWA, installable, AR/EN, RTL) — opt-in from settings, offline chat fallback, localized, runtime VAPID config | all | Miss nothing while away | Engagement → retention | `lib/notifications.ts`, `lib/push-config.ts`, `hooks/use-push-notifications.tsx`, `public/sw.js`, `app/manifest.ts`, `app/api/push/**` |
 | WhatsApp: manual (individual/all, bulk by status), lead templates, **session reminders (30 min), report reminder (8 pm), recording reminder (10 pm), weekly financial summary** | Admin/Tutor/Student | Automated outreach without effort | The #1 reason academies stay subscribed | `lib/cronJobs.ts`, `worker/whatsapp.ts`, `wss` |
 | **8 on-demand bulk-reminder audiences** on the admin command dashboard: at-risk, late payment, near plan-end, missing attendance (→tutors), absent today, missing reports (→tutors), absent students, missing recordings (→tutors) | Admin | A chase list, not a dashboard — every card ends in a WhatsApp button | Strongest single demo asset; turns "reporting" into "here is who to call today" | `components/dashboard/overview/viewer.tsx`, `SendBulkMessagesDialog` |
 | **WhatsApp delivery log** — per-message status (pending/sent/delivered/read/failed) with timestamps, filterable and paginated | Admin/SuperAdmin | Proves the message actually arrived | Read receipts are the proof that automation works | `dashboard/wa-messages`, `actions/whatsapp/messages.ts`, webhook route |
@@ -213,7 +213,7 @@ lib/                db, auth, history, session, cron, zoom, whatsapp, evolution-
                     encryption, featureUsage, studentFinances, recurringScheduling
 worker/whatsapp.ts  BullMQ consumer (rate-limited WhatsApp sends)
 server.ts + wss/    Socket.IO server (port 3001) + handlers (chat, presence)
-public/sw.js        PWA service worker (push + notification click)
+public/sw.js        PWA service worker (push, notification click, subscription renewal)
 scripts/            exportAcademyToExcel, resetAcademy, backfillUsernames,
                     demoSeed, testRecurringScheduling, deploy/restore/ssl
 ```
@@ -246,7 +246,7 @@ scripts/            exportAcademyToExcel, resetAcademy, backfillUsernames,
 | Real-time | socket.io + socket.io-client (custom WSS `server.ts`) | · |
 | Queue | BullMQ + ioredis (WhatsApp queue) | · |
 | Cron | node-cron (`lib/cronJobs.ts`) | · |
-| Push | web-push (`PushSubscription`) — ⚠️ server side only, no client subscribes | ⚠️ |
+| Push | web-push (`PushSubscription`) — runtime VAPID config, client opt-in, service-worker renewal | ✅ |
 | Scripts/Excel | tsx + exceljs (`export:academy`) | · |
 | Other | bcrypt, jsonwebtoken, nodemailer, axios, uuid, framer-motion, lucide-react, sonner, react-hook-form | · |
 
@@ -264,14 +264,17 @@ scripts/            exportAcademyToExcel, resetAcademy, backfillUsernames,
   payloads guarded, `MESSAGES_UPSERT` made retry-safe, and a missing
   `messageTimestamp` no longer produces an `Invalid Date` that Prisma would
   reject. Opportunity #7.
-- ✅ **Push notification delivery — re-verified as working; UX corrected.** An
-  earlier review wrongly reported that nothing subscribed devices: `PushManager
-  .subscribe()` is reached via `hooks/use-push-notifications.tsx` →
-  `components/providers/socketAuth.tsx` → the dashboard layout. The genuine defect
-  was requesting permission unprompted on mount. Permission is now requested from
-  an explicit click in `components/dashboard/settings/notifications-card.tsx`,
-  existing subscriptions re-sync silently, dead endpoints (404/410) are pruned in
-  `lib/notifications.ts`, and the service worker tolerates a non-JSON payload.
+- ✅ **Push notification delivery — working: client opt-in, offline-only chat fallback, runtime VAPID config.**
+  `PushManager.subscribe()` is reached via `hooks/use-push-notifications.tsx` →
+  `components/providers/socketAuth.tsx` → the dashboard layout. Permission is
+  requested only from the explicit control in
+  `components/dashboard/settings/notifications-card.tsx`; existing subscriptions
+  re-sync silently. Chat pushes are sent only to offline recipients, localized
+  from `preferredLanguage`, and prune dead endpoints (404/410) in
+  `lib/notifications.ts`. The public VAPID key is read at server runtime via
+  `app/api/push/config` (never baked into the client build), invalid/missing
+  config disables push instead of crashing the server, and
+  `pushsubscriptionchange` renews subscriptions through `app/api/push/subscribe`.
   Opportunity #7.
 - ✅ **`assertWhatsappReady` — was a misdiagnosis.** It aborted correctly, because
   `fail()` throws. The misleading `asserts` signature was replaced with an explicit

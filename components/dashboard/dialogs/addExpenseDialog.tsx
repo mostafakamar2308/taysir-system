@@ -28,11 +28,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useTranslations } from "next-intl";
 
 interface AddExpenseDialogProps {
-  children: React.ReactNode;
+  children?: React.ReactNode;
   academyId: number;
   tutors: { id: number; name: string | null }[];
   currencies: { id: number; name: string }[];
   costCenters: { id: number; title: string }[];
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function AddExpenseDialog({
@@ -41,9 +43,16 @@ export function AddExpenseDialog({
   tutors,
   currencies,
   costCenters,
+  open,
+  onOpenChange,
 }: AddExpenseDialogProps) {
   const t = useTranslations("AddExpenseDialog");
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const openState = open ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (open === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [salary, setSalary] = useState(false);
   const [costCenterValue, setCostCenterValue] = useState(
     costCenters[0]?.id.toString() ?? "",
@@ -75,8 +84,8 @@ export function AddExpenseDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
+    <Dialog open={openState} onOpenChange={setOpen}>
+      {children ? <DialogTrigger asChild>{children}</DialogTrigger> : null}
       <DialogContent
         className="sm:max-w-lg max-h-[90vh] overflow-y-auto"
         dir="rtl"

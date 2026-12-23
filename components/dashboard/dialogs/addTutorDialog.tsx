@@ -23,7 +23,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { createTutor } from "@/actions/tutor";
-import { Plus } from "lucide-react";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { useTranslations } from "next-intl";
 
@@ -32,6 +31,8 @@ interface AddTutorDialogProps {
   currencies: { id: number; name: string }[];
   academyId: number;
   children?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export default function AddTutorDialog({
@@ -39,9 +40,16 @@ export default function AddTutorDialog({
   currencies,
   academyId,
   children,
+  open,
+  onOpenChange,
 }: AddTutorDialogProps) {
   const t = useTranslations("AddTutorDialog");
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const openState = open ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (open === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [loading, setLoading] = useState(false);
   const [specialitiesSelected, setSpecialitiesSelected] = useState<string[]>(
     [],
@@ -68,14 +76,8 @@ export default function AddTutorDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {children || (
-          <Button size="sm" className="gap-1">
-            <Plus className="h-4 w-4" /> {t("triggerLabel")}
-          </Button>
-        )}
-      </DialogTrigger>
+    <Dialog open={openState} onOpenChange={setOpen}>
+      {children ? <DialogTrigger asChild>{children}</DialogTrigger> : null}
       <DialogContent
         className="max-w-2xl max-h-[90vh] overflow-y-auto"
         dir="rtl"

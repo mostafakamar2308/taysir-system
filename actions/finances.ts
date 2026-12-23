@@ -14,15 +14,17 @@ import { trackFeature } from "@/lib/featureUsage";
 
 // ---------- Helpers ----------
 async function getConversionMap(academyId: number) {
-  const academy = await db.academy.findUnique({
-    where: { id: academyId },
-    select: { defaultCurrencyId: true },
-  });
+  const [academy, rates] = await Promise.all([
+    db.academy.findUnique({
+      where: { id: academyId },
+      select: { defaultCurrencyId: true },
+    }),
+    db.academyCurrencyRate.findMany({
+      where: { academyId },
+    }),
+  ]);
   if (!academy?.defaultCurrencyId) return fail("العملة الافتراضية غير محددة");
 
-  const rates = await db.academyCurrencyRate.findMany({
-    where: { academyId },
-  });
   const map = new Map<number, number>();
   rates.forEach((r) => map.set(r.currencyId, r.rate));
   return { defaultCurrencyId: academy.defaultCurrencyId, rateMap: map };
@@ -92,46 +94,58 @@ export const getDashboardAlerts = withResult(
       revWhere.dueDate = { gte: dateRange.start, lt: dateRange.end };
       expWhere.date = { gte: dateRange.start, lt: dateRange.end };
     }
-    const [revenues, expenses] = await Promise.all([
-      db.revenue.findMany({
-        where: revWhere,
-        select: { amount: true, currencyId: true },
-      }),
-      db.expense.findMany({
-        where: expWhere,
-        select: { amount: true, currencyId: true },
-      }),
-    ]);
-    const totalRevenue = revenues.reduce(
+    const [revenueTotals, expenseTotals, overdueRevenueCount, activeSubs] =
+      await Promise.all([
+        db.revenue.groupBy({
+          by: ["currencyId"],
+          where: revWhere,
+          _sum: { amount: true },
+        }),
+        db.expense.groupBy({
+          by: ["currencyId"],
+          where: expWhere,
+          _sum: { amount: true },
+        }),
+        db.revenue.count({
+          where: {
+            academyId,
+            status: PaymentStatus.PENDING,
+            dueDate: { lt: now },
+            ...(dateRange
+              ? { dueDate: { gte: dateRange.start, lt: now } }
+              : {}),
+          },
+        }),
+        db.subscription.findMany({
+          where: {
+            status: SubscriptionStatus.active,
+            groupStudent: { group: { academyId } },
+          },
+          select: { nextBillingDate: true, endDate: true },
+        }),
+      ]);
+    const totalRevenue = revenueTotals.reduce(
       (sum, r) =>
-        sum + convert(r.amount, r.currencyId, defaultCurrencyId, rateMap),
+        sum +
+        convert(
+          r._sum.amount ?? 0,
+          r.currencyId,
+          defaultCurrencyId,
+          rateMap,
+        ),
       0,
     );
-    const totalExpenses = expenses.reduce(
+    const totalExpenses = expenseTotals.reduce(
       (sum, e) =>
-        sum + convert(e.amount, e.currencyId, defaultCurrencyId, rateMap),
+        sum +
+        convert(
+          e._sum.amount ?? 0,
+          e.currencyId,
+          defaultCurrencyId,
+          rateMap,
+        ),
       0,
     );
-
-    // Overdue revenue count (pending, dueDate < now)
-    const overdueRevenues = await db.revenue.findMany({
-      where: {
-        academyId,
-        status: PaymentStatus.PENDING,
-        dueDate: { lt: now },
-        ...(dateRange ? { dueDate: { gte: dateRange.start, lt: now } } : {}),
-      },
-      select: { id: true },
-    });
-
-    // Renewal subscriptions – active subscriptions with approaching/passed billing dates
-    const activeSubs = await db.subscription.findMany({
-      where: {
-        status: SubscriptionStatus.active,
-        groupStudent: { group: { academyId } },
-      },
-      select: { nextBillingDate: true, endDate: true },
-    });
     let upcoming = 0;
     let overdue = 0;
     activeSubs.forEach((s) => {
@@ -147,7 +161,7 @@ export const getDashboardAlerts = withResult(
 
     return {
       negativeProfit: totalRevenue - totalExpenses < 0,
-      overdueRevenueCount: overdueRevenues.length,
+      overdueRevenueCount,
       upcomingRenewals: upcoming,
       overdueRenewals: overdue,
     };
@@ -199,62 +213,96 @@ export const getDashboardKPIs = withResult(
       revPendingWhere.dueDate = { gte: dateRange.start, lt: dateRange.end };
     }
 
-    const [revenues, expenses, revenuesPending] = await Promise.all([
-      db.revenue.findMany({
+    const [
+      revenueTotals,
+      expenseTotals,
+      pendingTotals,
+      activeSubscriptions,
+      allTimeRevenueTotals,
+    ] = await Promise.all([
+      db.revenue.groupBy({
+        by: ["studentId", "currencyId"],
         where: revWhere,
-        select: { amount: true, currencyId: true, studentId: true },
+        _sum: { amount: true },
       }),
-      db.expense.findMany({
+      db.expense.groupBy({
+        by: ["currencyId"],
         where: expWhere,
-        select: { amount: true, currencyId: true },
+        _sum: { amount: true },
       }),
-      db.revenue.findMany({
+      db.revenue.groupBy({
+        by: ["currencyId"],
         where: revPendingWhere,
-        select: { amount: true, currencyId: true },
+        _sum: { amount: true },
+      }),
+      db.subscription.count({
+        where: {
+          status: SubscriptionStatus.active,
+          groupStudent: { group: { academyId } },
+        },
+      }),
+      db.revenue.groupBy({
+        by: ["studentId", "currencyId"],
+        where: { academyId, status: PaymentStatus.PAID },
+        _sum: { amount: true },
       }),
     ]);
 
-    const totalRevenue = revenues.reduce(
-      (s, r) => s + convert(r.amount, r.currencyId, defaultCurrencyId, rateMap),
+    const payingStudentIds = new Set<number>();
+    let totalRevenue = 0;
+    for (const r of revenueTotals) {
+      payingStudentIds.add(r.studentId);
+      totalRevenue += convert(
+        r._sum.amount ?? 0,
+        r.currencyId,
+        defaultCurrencyId,
+        rateMap,
+      );
+    }
+    const totalExpenses = expenseTotals.reduce(
+      (s, e) =>
+        s +
+        convert(
+          e._sum.amount ?? 0,
+          e.currencyId,
+          defaultCurrencyId,
+          rateMap,
+        ),
       0,
     );
-    const totalExpenses = expenses.reduce(
-      (s, e) => s + convert(e.amount, e.currencyId, defaultCurrencyId, rateMap),
+    const outstandingRevenue = pendingTotals.reduce(
+      (s, r) =>
+        s +
+        convert(
+          r._sum.amount ?? 0,
+          r.currencyId,
+          defaultCurrencyId,
+          rateMap,
+        ),
       0,
     );
-    const outstandingRevenue = revenuesPending.reduce(
-      (s, r) => s + convert(r.amount, r.currencyId, defaultCurrencyId, rateMap),
-      0,
-    );
-
-    const activeSubscriptions = await db.subscription.count({
-      where: {
-        status: SubscriptionStatus.active,
-        groupStudent: { group: { academyId } },
-      },
-    });
 
     // LTV – all time average per student with any PAID revenue
-    const allRevenues = await db.revenue.findMany({
-      where: { academyId, status: PaymentStatus.PAID },
-      select: { studentId: true, amount: true, currencyId: true },
-    });
-    const studentTotals = new Map<number, number>();
-    allRevenues.forEach((r) => {
-      const conv = convert(r.amount, r.currencyId, defaultCurrencyId, rateMap);
-      studentTotals.set(
-        r.studentId,
-        (studentTotals.get(r.studentId) || 0) + conv,
+    const allTimeStudentTotals = new Map<number, number>();
+    for (const r of allTimeRevenueTotals) {
+      const conv = convert(
+        r._sum.amount ?? 0,
+        r.currencyId,
+        defaultCurrencyId,
+        rateMap,
       );
-    });
+      allTimeStudentTotals.set(
+        r.studentId,
+        (allTimeStudentTotals.get(r.studentId) || 0) + conv,
+      );
+    }
     const ltv =
-      studentTotals.size > 0
-        ? [...studentTotals.values()].reduce((a, b) => a + b, 0) /
-          studentTotals.size
+      allTimeStudentTotals.size > 0
+        ? [...allTimeStudentTotals.values()].reduce((a, b) => a + b, 0) /
+          allTimeStudentTotals.size
         : 0;
 
     // ARPS = total PAID revenue in period / number of distinct paying students in period
-    const payingStudentIds = new Set(revenues.map((r) => r.studentId));
     const arps =
       payingStudentIds.size > 0 ? totalRevenue / payingStudentIds.size : 0;
 
@@ -297,39 +345,42 @@ export const getQuarterlyKPIs = withResult(
     // 2. Get currency conversion map
     const { defaultCurrencyId, rateMap } = await getConversionMap(academyId);
 
-    // 3. Fetch all paid revenues in quarter
-    const revenues = await db.revenue.findMany({
-      where: {
-        academyId,
-        status: PaymentStatus.PAID,
-        dueDate: { gte: startDate.toDate(), lt: endDate.toDate() },
-      },
-      select: { amount: true, currencyId: true, studentId: true, dueDate: true },
-    });
-
-    // 4. Fetch all paid expenses in quarter (with costCenter)
-    const expenses = await db.expense.findMany({
-      where: {
-        academyId,
-        status: PaymentStatus.PAID,
-        date: { gte: startDate.toDate(), lt: endDate.toDate() },
-      },
-      select: {
-        amount: true,
-        currencyId: true,
-        costCenter: { select: { title: true } },
-      },
-    });
-
-    // 5. Fetch subscriptions for active enrollment calculation (entire quarter range + margin)
-    const subscriptions = await db.subscription.findMany({
-      where: {
-        groupStudent: { group: { academyId } },
-        startDate: { lte: endDate.toDate() },
-        OR: [{ endDate: null }, { endDate: { gte: startDate.toDate() } }],
-      },
-      select: { groupStudentId: true, startDate: true, endDate: true },
-    });
+    // 3-5. Fetch revenues, expenses and relevant subscriptions in parallel.
+    const [revenues, expenses, subscriptions] = await Promise.all([
+      db.revenue.findMany({
+        where: {
+          academyId,
+          status: PaymentStatus.PAID,
+          dueDate: { gte: startDate.toDate(), lt: endDate.toDate() },
+        },
+        select: {
+          amount: true,
+          currencyId: true,
+          studentId: true,
+          dueDate: true,
+        },
+      }),
+      db.expense.findMany({
+        where: {
+          academyId,
+          status: PaymentStatus.PAID,
+          date: { gte: startDate.toDate(), lt: endDate.toDate() },
+        },
+        select: {
+          amount: true,
+          currencyId: true,
+          costCenter: { select: { title: true } },
+        },
+      }),
+      db.subscription.findMany({
+        where: {
+          groupStudent: { group: { academyId } },
+          startDate: { lte: endDate.toDate() },
+          OR: [{ endDate: null }, { endDate: { gte: startDate.toDate() } }],
+        },
+        select: { groupStudentId: true, startDate: true, endDate: true },
+      }),
+    ]);
 
     // 6. Compute paying student-months and total revenue
     let totalPayingStudentMonths = 0;
@@ -560,12 +611,21 @@ export const getSubscriptionRetention = withResult(
       where: {
         groupStudent: { group: { academyId } },
       },
-      select: { groupStudentId: true, startDate: true },
+      select: {
+        groupStudentId: true,
+        startDate: true,
+        endDate: true,
+        status: true,
+      },
       orderBy: { startDate: "asc" },
     });
 
     // Get the earliest start date per enrollment
     const enrollmentFirstStart = new Map<number, dayjs.Dayjs>();
+    const activeRangesByEnrollment = new Map<
+      number,
+      { startDate: Date; endDate: Date | null }[]
+    >();
     firstSubs.forEach((s) => {
       const d = dayjs(s.startDate);
       if (
@@ -573,6 +633,12 @@ export const getSubscriptionRetention = withResult(
         d.isBefore(enrollmentFirstStart.get(s.groupStudentId)!)
       ) {
         enrollmentFirstStart.set(s.groupStudentId, d);
+      }
+      if (s.status === SubscriptionStatus.active) {
+        const ranges =
+          activeRangesByEnrollment.get(s.groupStudentId) ?? [];
+        ranges.push({ startDate: s.startDate, endDate: s.endDate });
+        activeRangesByEnrollment.set(s.groupStudentId, ranges);
       }
     });
 
@@ -589,23 +655,23 @@ export const getSubscriptionRetention = withResult(
 
     for (const [groupStudentId, firstDate] of enrollmentFirstStart) {
       const cohortKey = firstDate.format("YYYY-MM");
+      const maxMonth = now.diff(firstDate, "month");
       if (!matrix[cohortKey]) {
-        const monthsDiff = now.diff(firstDate, "month");
-        matrix[cohortKey] = new Array(monthsDiff + 1).fill(0);
+        matrix[cohortKey] = new Array(maxMonth + 1).fill(0);
       }
       const counts = matrix[cohortKey];
+      const activeRanges = activeRangesByEnrollment.get(groupStudentId) ?? [];
+      if (activeRanges.length === 0) continue;
 
-      for (let i = 0; i <= now.diff(firstDate, "month"); i++) {
+      for (let i = 0; i <= maxMonth; i++) {
         const monthStart = firstDate.add(i, "month").startOf("month");
         const monthEnd = monthStart.endOf("month");
-        const hasActive = await db.subscription.findFirst({
-          where: {
-            groupStudentId,
-            status: SubscriptionStatus.active,
-            startDate: { lte: monthEnd.toDate() },
-            endDate: { gte: monthStart.toDate() },
-          },
-        });
+        const hasActive = activeRanges.some(
+          (r) =>
+            r.endDate != null &&
+            r.startDate <= monthEnd.toDate() &&
+            r.endDate >= monthStart.toDate(),
+        );
         if (hasActive) counts[i]++;
       }
     }
@@ -677,19 +743,21 @@ export const getPlanEfficiency = withResult(
 
     // Get plan names and active student counts (current subscriptions)
     const planIds = [...planMap.keys()];
-    const plans = await db.plan.findMany({
-      where: { id: { in: planIds } },
-      select: { id: true, title: true },
-    });
-    const activeStudentCounts = await db.subscription.groupBy({
-      by: ["planId"],
-      where: {
-        planId: { in: planIds },
-        status: SubscriptionStatus.active,
-        groupStudent: { group: { academyId } },
-      },
-      _count: { id: true },
-    });
+    const [plans, activeStudentCounts] = await Promise.all([
+      db.plan.findMany({
+        where: { id: { in: planIds } },
+        select: { id: true, title: true },
+      }),
+      db.subscription.groupBy({
+        by: ["planId"],
+        where: {
+          planId: { in: planIds },
+          status: SubscriptionStatus.active,
+          groupStudent: { group: { academyId } },
+        },
+        _count: { id: true },
+      }),
+    ]);
     const activeMap = new Map<number, number>();
     activeStudentCounts.forEach((g) => {
       if (g.planId) activeMap.set(g.planId, g._count.id);

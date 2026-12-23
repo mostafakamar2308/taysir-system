@@ -24,12 +24,14 @@ async function requireAdmin() {
 }
 
 async function getConversionMap(academyId: number) {
-  const academy = await db.academy.findUnique({
-    where: { id: academyId },
-    select: { defaultCurrencyId: true },
-  });
+  const [academy, rates] = await Promise.all([
+    db.academy.findUnique({
+      where: { id: academyId },
+      select: { defaultCurrencyId: true },
+    }),
+    db.academyCurrencyRate.findMany({ where: { academyId } }),
+  ]);
   if (!academy?.defaultCurrencyId) return fail("العملة الافتراضية غير محددة");
-  const rates = await db.academyCurrencyRate.findMany({ where: { academyId } });
   const rateMap = new Map<number, number>();
   rates.forEach((r) => rateMap.set(r.currencyId, r.rate));
   return { defaultCurrencyId: academy.defaultCurrencyId, rateMap };
@@ -43,49 +45,81 @@ export const getStudentFinancialSummary = withResult(async (
     const admin = await requireAdmin();
     const academyId = admin.academyId!;
 
-    const student = await db.student.findUnique({
-      where: { id: studentId },
-      select: {
-        id: true,
-        academyId: true,
-        billingDate: true,
-        currencyId: true,
-      },
-    });
+    const [student, conversion, memberships] = await Promise.all([
+      db.student.findUnique({
+        where: { id: studentId },
+        select: {
+          id: true,
+          academyId: true,
+          billingDate: true,
+          currencyId: true,
+        },
+      }),
+      getConversionMap(academyId),
+      db.groupStudent.findMany({
+        where: { studentId },
+        include: {
+          group: {
+            select: { id: true, title: true, active: true },
+          },
+          subscriptions: {
+            include: {
+              plan: { select: { id: true, title: true } },
+              currency: { select: { code: true, symbol: true } },
+            },
+            orderBy: { startDate: "desc" },
+          },
+        },
+        orderBy: { joinedAt: "asc" },
+      }),
+    ]);
     if (!student || student.academyId !== academyId) return fail("غير مصرح");
 
-    const [memberships, sessionParticipants, revenues, conversion] =
+    const membershipGroupIds = memberships.map((m) => m.group.id);
+    const subscriptionStarts = memberships.flatMap((m) =>
+      m.subscriptions.map((sub) => sub.startDate),
+    );
+    const earliestStart =
+      subscriptionStarts.length > 0
+        ? subscriptionStarts.reduce((earliest, date) =>
+            date.getTime() < earliest.getTime() ? date : earliest,
+          )
+        : null;
+    const now = new Date();
+
+    const [sessionParticipants, revenues, defaultCurrencyPrimary] =
       await Promise.all([
-        db.groupStudent.findMany({
-          where: { studentId },
-          include: {
-            group: {
-              select: { id: true, title: true, active: true },
-            },
-            subscriptions: {
-              include: {
-                plan: { select: { id: true, title: true } },
-                currency: { select: { code: true, symbol: true } },
+        membershipGroupIds.length > 0 && subscriptionStarts.length > 0
+          ? db.sessionParticipant.findMany({
+              where: {
+                studentId,
+                session: {
+                  groupId: { in: membershipGroupIds },
+                  cancelledBy: null,
+                  isTrial: false,
+                  ...(earliestStart
+                    ? {
+                        startTime: {
+                          gte: dayjs(earliestStart).startOf("day").toDate(),
+                          lte: dayjs(now).endOf("day").toDate(),
+                        },
+                      }
+                    : {}),
+                },
               },
-              orderBy: { startDate: "desc" },
-            },
-          },
-          orderBy: { joinedAt: "asc" },
-        }),
-        db.sessionParticipant.findMany({
-          where: { studentId },
-          select: {
-            price: true,
-            session: {
               select: {
-                startTime: true,
-                groupId: true,
-                cancelledBy: true,
-                isTrial: true,
+                price: true,
+                session: {
+                  select: {
+                    startTime: true,
+                    groupId: true,
+                    cancelledBy: true,
+                    isTrial: true,
+                  },
+                },
               },
-            },
-          },
-        }),
+            })
+          : Promise.resolve([]),
         db.revenue.findMany({
           where: { studentId },
           include: {
@@ -98,7 +132,10 @@ export const getStudentFinancialSummary = withResult(async (
           },
           orderBy: { dueDate: "desc" },
         }),
-        getConversionMap(academyId),
+        db.currency.findUnique({
+          where: { id: conversion.defaultCurrencyId },
+          select: { id: true, code: true, symbol: true },
+        }),
       ]);
 
     const subscriptions: StudentFinancesInput["subscriptions"] = [];
@@ -143,10 +180,8 @@ export const getStudentFinancialSummary = withResult(async (
     }));
 
     // Totals are expressed in the academy's default currency (the conversion target).
-    const defaultCurrency = (await db.currency.findUnique({
-      where: { id: conversion.defaultCurrencyId },
-      select: { id: true, code: true, symbol: true },
-    })) ??
+    const defaultCurrency =
+      defaultCurrencyPrimary ??
       (await db.currency.findUnique({
         where: { id: student.currencyId },
         select: { id: true, code: true, symbol: true },
@@ -395,27 +430,82 @@ export const getRemainingSessionsForStudents = withResult(async (
             },
           },
         },
-        sessionParticipants: {
-          select: {
-            price: true,
-            session: {
-              select: {
-                startTime: true,
-                groupId: true,
-                cancelledBy: true,
-                isTrial: true,
-              },
-            },
-          },
-        },
       },
     });
 
-    const result = new Map<number, number | null>();
     const now = new Date();
+    const countableStudents = new Set<number>();
+    const participantGroupIds = new Set<number>();
+    let earliestStart: Date | null = null;
+
+    for (const student of students) {
+      for (const membership of student.groupMemberships) {
+        for (const sub of membership.subscriptions) {
+          if (sub.sessionCount == null) continue;
+          countableStudents.add(student.id);
+          participantGroupIds.add(membership.group.id);
+          if (!earliestStart || sub.startDate.getTime() < earliestStart.getTime()) {
+            earliestStart = sub.startDate;
+          }
+        }
+      }
+    }
+
+    const participantsByStudent = new Map<
+      number,
+      {
+        price: number;
+        session: {
+          startTime: Date;
+          groupId: number;
+          cancelledBy: number | null;
+          isTrial: boolean;
+        };
+      }[]
+    >();
+
+    if (countableStudents.size > 0 && earliestStart) {
+      const participants = await db.sessionParticipant.findMany({
+        where: {
+          studentId: { in: Array.from(countableStudents) },
+          session: {
+            groupId: { in: Array.from(participantGroupIds) },
+            cancelledBy: null,
+            isTrial: false,
+            startTime: {
+              gte: dayjs(earliestStart).startOf("day").toDate(),
+              lte: dayjs(now).endOf("day").toDate(),
+            },
+          },
+        },
+        select: {
+          studentId: true,
+          price: true,
+          session: {
+            select: {
+              startTime: true,
+              groupId: true,
+              cancelledBy: true,
+              isTrial: true,
+            },
+          },
+        },
+      });
+      for (const participant of participants) {
+        const list = participantsByStudent.get(participant.studentId) ?? [];
+        list.push({
+          price: participant.price,
+          session: participant.session,
+        });
+        participantsByStudent.set(participant.studentId, list);
+      }
+    }
+
+    const result = new Map<number, number | null>();
     for (const student of students) {
       let total: number | null = null;
       let used = 0;
+      const participants = participantsByStudent.get(student.id) ?? [];
       for (const membership of student.groupMemberships) {
         for (const sub of membership.subscriptions) {
           if (sub.sessionCount == null) continue;
@@ -424,7 +514,7 @@ export const getRemainingSessionsForStudents = withResult(async (
             sub.startDate,
             sub.endDate,
             membership.group.id,
-            student.sessionParticipants,
+            participants,
             now,
           );
         }

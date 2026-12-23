@@ -11,7 +11,8 @@ export default async function AcademiesPage() {
     redirect("/login");
   }
 
-  const academies = await db.academy.findMany({
+  const [academies, saasPlans] = await Promise.all([
+    db.academy.findMany({
     include: {
       admin: {
         include: { user: true },
@@ -26,8 +27,10 @@ export default async function AcademiesPage() {
       },
       saasPlan: true,
     },
-    orderBy: { createdAt: "desc" },
-  });
+      orderBy: { createdAt: "desc" },
+    }),
+    db.saasPlan.findMany(),
+  ]);
 
   // Transform data for client
   const transformed = academies.map((a) => ({
@@ -45,8 +48,6 @@ export default async function AcademiesPage() {
     saasPlanEgyptianPrice: a.saasPlan?.egyptianPrice || null,
     createdAt: a.createdAt,
   }));
-
-  const saasPlans = await db.saasPlan.findMany();
 
   return <AcademiesClient academies={transformed} saasPlans={saasPlans} />;
 }

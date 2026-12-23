@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,18 +13,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  BarChart,
-  Bar,
-  Legend,
-} from "recharts";
-import {
   Building2,
   Phone,
   Clock,
@@ -32,6 +21,19 @@ import {
 } from "lucide-react";
 import { FEATURES } from "@/lib/features";
 import Link from "next/link";
+
+const chartFallback = (
+  <div className="h-[280px] w-full animate-pulse rounded bg-muted" />
+);
+
+const FeatureUsageBarChart = dynamic(
+  () => import("./usageCharts").then((m) => m.FeatureUsageBarChart),
+  { ssr: false, loading: () => chartFallback },
+);
+const FeatureUsageLineChart = dynamic(
+  () => import("./usageCharts").then((m) => m.FeatureUsageLineChart),
+  { ssr: false, loading: () => chartFallback },
+);
 
 interface GlobalUsageRow {
   feature: string;
@@ -176,20 +178,12 @@ export default function FeatureUsageClient({
           <CardTitle className="text-base">توزيع استخدام الميزات (هذا الشهر)</CardTitle>
         </CardHeader>
         <CardContent>
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart
-              data={globalUsage.map((g) => ({
-                name: FEATURE_LABEL_AR[g.feature] ?? g.feature,
-                total: g.total,
-              }))}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Bar dataKey="total" fill="#10b981" name="الاستخدام" />
-            </BarChart>
-          </ResponsiveContainer>
+          <FeatureUsageBarChart
+            data={globalUsage.map((g) => ({
+              name: FEATURE_LABEL_AR[g.feature] ?? g.feature,
+              total: g.total,
+            }))}
+          />
         </CardContent>
       </Card>
 
@@ -218,40 +212,7 @@ export default function FeatureUsageClient({
           </div>
         </CardHeader>
         <CardContent>
-          <ResponsiveContainer width="100%" height={300}>
-            <LineChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-              <XAxis dataKey="period" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Legend />
-              {keys.map((k) => (
-                <Line
-                  key={k}
-                  type="monotone"
-                  dataKey={k}
-                  stroke={
-                    [
-                      "#10b981",
-                      "#3b82f6",
-                      "#f59e0b",
-                      "#ef4444",
-                      "#8b5cf6",
-                      "#06b6d4",
-                      "#f97316",
-                      "#84cc16",
-                      "#ec4899",
-                      "#14b8a6",
-                      "#6366f1",
-                    ][Object.keys(FEATURES).indexOf(k) % 11]
-                  }
-                  name={FEATURE_LABEL_AR[k]}
-                  strokeWidth={2}
-                  dot={false}
-                />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
+          <FeatureUsageLineChart data={chartData} keys={keys} />
         </CardContent>
       </Card>
 

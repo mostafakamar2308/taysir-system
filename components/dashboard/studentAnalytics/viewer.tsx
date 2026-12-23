@@ -1,19 +1,21 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArrowRight, Calendar, TrendingUp } from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+
+const AttendanceTrendChart = dynamic(
+  () => import("./attendanceTrendChart"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[250px] w-full animate-pulse rounded bg-muted" />
+    ),
+  },
+);
 
 interface StudentAnalyticsClientProps {
   studentName: string;
@@ -116,20 +118,7 @@ export default function StudentAnalyticsClient({
             <CardTitle className="text-base">اتجاه الحضور الشهري</CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={250}>
-              <BarChart data={attendanceTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
-                <Tooltip contentStyle={{ direction: "rtl" }} />
-                <Bar
-                  dataKey="value"
-                  fill="#10b981"
-                  radius={[4, 4, 0, 0]}
-                  name="نسبة الحضور %"
-                />
-              </BarChart>
-            </ResponsiveContainer>
+            <AttendanceTrendChart data={attendanceTrend} />
           </CardContent>
         </Card>
       </div>

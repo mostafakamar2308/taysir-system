@@ -12,55 +12,11 @@ export default async function StudentAnalyticsPage({
   const studentId = parseInt((await params).id);
   if (isNaN(studentId)) notFound();
 
-  const student = await db.student.findUnique({
-    where: { id: studentId },
-    select: {
-      id: true,
-      status: true,
-      user: { select: { name: true } },
-    },
-  });
-  if (!student) notFound();
-
   const now = dayjs().toDate();
-
-  // All participations in past non‑cancelled sessions
-  const participants = await db.sessionParticipant.findMany({
-    where: {
-      studentId,
-      session: {
-        cancelledBy: null,
-        startTime: { lte: now },
-      },
-    },
-    select: {
-      sessionId: true,
-      studentAttendanceStatus: true,
-      session: { select: { startTime: true } },
-    },
-  });
-
-  // Distinct sessions the student was in
-  const allSessionIds = new Set(participants.map((p) => p.sessionId));
-  const totalSessions = allSessionIds.size;
-
-  // Sessions where the student actually attended
-  const attendedSessionIds = new Set(
-    participants
-      .filter(
-        (p) =>
-          p.studentAttendanceStatus !== null &&
-          [AttendanceStatus.ATTENDED, AttendanceStatus.LATE].includes(
-            p.studentAttendanceStatus,
-          ),
-      )
-      .map((p) => p.sessionId),
-  );
-  const attendedSessions = attendedSessionIds.size;
-  const attendanceRate =
-    totalSessions > 0
-      ? Math.round((attendedSessions / totalSessions) * 100)
-      : 0;
+  const attendedStatuses = [
+    AttendanceStatus.ATTENDED,
+    AttendanceStatus.LATE,
+  ];
 
   // Monthly trend (last 6 months)
   const months = Array.from({ length: 6 }, (_, i) => {
@@ -73,25 +29,71 @@ export default async function StudentAnalyticsPage({
     };
   }).reverse();
 
-  const attendanceTrend = months.map(({ label, start, end }) => {
-    const monthParticipants = participants.filter((p) => {
-      const t = p.session.startTime;
-      return t >= start && t < end;
-    });
-    const monthSessionIds = new Set(monthParticipants.map((p) => p.sessionId));
-    const monthAttendedIds = new Set(
-      monthParticipants
-        .filter(
-          (p) =>
-            p.studentAttendanceStatus !== null &&
-            [AttendanceStatus.ATTENDED, AttendanceStatus.LATE].includes(
-              p.studentAttendanceStatus,
-            ),
-        )
-        .map((p) => p.sessionId),
-    );
-    const monthTotal = monthSessionIds.size;
-    const monthAttended = monthAttendedIds.size;
+  const [
+    student,
+    totalSessions,
+    attendedSessions,
+    ...monthlyCounts
+  ] = await Promise.all([
+    db.student.findUnique({
+      where: { id: studentId },
+      select: {
+        id: true,
+        status: true,
+        user: { select: { name: true } },
+      },
+    }),
+    db.sessionParticipant.count({
+      where: {
+        studentId,
+        session: {
+          cancelledBy: null,
+          startTime: { lte: now },
+        },
+      },
+    }),
+    db.sessionParticipant.count({
+      where: {
+        studentId,
+        studentAttendanceStatus: { in: attendedStatuses },
+        session: {
+          cancelledBy: null,
+          startTime: { lte: now },
+        },
+      },
+    }),
+    ...months.flatMap(({ start, end }) => [
+      db.sessionParticipant.count({
+        where: {
+          studentId,
+          session: {
+            cancelledBy: null,
+            startTime: { gte: start, lt: end, lte: now },
+          },
+        },
+      }),
+      db.sessionParticipant.count({
+        where: {
+          studentId,
+          studentAttendanceStatus: { in: attendedStatuses },
+          session: {
+            cancelledBy: null,
+            startTime: { gte: start, lt: end, lte: now },
+          },
+        },
+      }),
+    ]),
+  ]);
+  if (!student) notFound();
+
+  const attendanceRate =
+    totalSessions > 0
+      ? Math.round((attendedSessions / totalSessions) * 100)
+      : 0;
+
+  const attendanceTrend = months.map(({ label }, index) => {
+    const monthTotal = monthlyCounts[index * 2];
+    const monthAttended = monthlyCounts[index * 2 + 1];
     const rate =
       monthTotal > 0 ? Math.round((monthAttended / monthTotal) * 100) : 0;
     return { month: label, label, value: rate };

@@ -22,7 +22,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import SidebarContent from "@/components/dashboard/common/sidebarContent";
-import logo from "@/assets/logo-transparent.png";
+import logo from "@/assets/logo-transparent-256.png";
 
 export default function Sidebar() {
   const { state } = useSidebar();

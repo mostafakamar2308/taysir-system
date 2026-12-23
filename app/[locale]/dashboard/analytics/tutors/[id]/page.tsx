@@ -33,7 +33,7 @@ export default async function TutorAnalyticsPage({
 
   if (!tutor) notFound();
 
-  // ---- summary stats (distinct active members across the tutor's groups) ----
+  const now = dayjs().toDate();
   const studentMap = new Map<number, string>();
   tutor.groups.forEach((g) =>
     g.members.forEach((m) => {
@@ -42,28 +42,75 @@ export default async function TutorAnalyticsPage({
     }),
   );
   const studentCount = studentMap.size;
+  const studentIds = Array.from(studentMap.keys());
 
-  // total past non‑cancelled sessions
-  const totalSessions = await db.session.count({
-    where: {
-      tutorId,
-      startTime: { lte: dayjs().toDate() },
-      cancelledBy: null,
-    },
-  });
+  const months = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - i);
+    return {
+      monthKey: d.toISOString().slice(0, 7),
+      label: d.toLocaleDateString("ar-EG", { month: "short" }),
+    };
+  }).reverse();
 
-  // ---- avg student attendance from participants ----
-  const attendanceStats = await db.sessionParticipant.groupBy({
-    by: ["studentAttendanceStatus"],
-    where: {
-      session: {
+  const [
+    totalSessions,
+    attendanceStats,
+    salaryTotal,
+    sessionsTaught,
+    studentAttendanceStats,
+  ] = await Promise.all([
+    db.session.count({
+      where: {
         tutorId,
-        startTime: { lte: dayjs().toDate() },
+        startTime: { lte: now },
         cancelledBy: null,
       },
-    },
-    _count: true,
-  });
+    }),
+    db.sessionParticipant.groupBy({
+      by: ["studentAttendanceStatus"],
+      where: {
+        session: {
+          tutorId,
+          startTime: { lte: now },
+          cancelledBy: null,
+        },
+      },
+      _count: true,
+    }),
+    db.expense.aggregate({
+      where: { tutorId },
+      _sum: { amount: true },
+    }),
+    Promise.all(
+      months.map(async ({ monthKey, label }) => {
+        const start = new Date(monthKey + "-01");
+        const end = new Date(start);
+        end.setMonth(end.getMonth() + 1);
+        const count = await db.session.count({
+          where: {
+            tutorId,
+            startTime: { gte: start, lt: end },
+          },
+        });
+        return { month: monthKey, label, value: count };
+      }),
+    ),
+    db.sessionParticipant.groupBy({
+      by: ["studentId", "studentAttendanceStatus"],
+      where: {
+        studentId: { in: studentIds },
+        session: {
+          tutorId,
+          startTime: { lte: now },
+          cancelledBy: null,
+        },
+      },
+      _count: true,
+    }),
+  ]);
+
+  const totalSalary = salaryTotal._sum.amount ?? 0;
 
   const totalParticipations = attendanceStats.reduce(
     (sum, g) => sum + g._count,
@@ -84,39 +131,6 @@ export default async function TutorAnalyticsPage({
       ? Math.round((attendedCount / totalParticipations) * 100)
       : 0;
 
-  // ---- total salary ----
-  const salaryTotal = await db.expense.aggregate({
-    where: { tutorId },
-    _sum: { amount: true },
-  });
-  const totalSalary = salaryTotal._sum.amount ?? 0;
-
-  // ---- monthly sessions taught (last 6 months) ----
-  const months = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date();
-    d.setMonth(d.getMonth() - i);
-    return {
-      monthKey: d.toISOString().slice(0, 7),
-      label: d.toLocaleDateString("ar-EG", { month: "short" }),
-    };
-  }).reverse();
-
-  const sessionsTaught = await Promise.all(
-    months.map(async ({ monthKey, label }) => {
-      const start = new Date(monthKey + "-01");
-      const end = new Date(start);
-      end.setMonth(end.getMonth() + 1);
-      const count = await db.session.count({
-        where: {
-          tutorId,
-          startTime: { gte: start, lt: end },
-        },
-      });
-      return { month: monthKey, label, value: count };
-    }),
-  );
-
-  // ---- attendance breakdown (student participation) ----
   const statusMap: Record<number, string> = {
     [AttendanceStatus.ATTENDED]: "حاضر",
     [AttendanceStatus.LATE]: "متأخر",
@@ -139,49 +153,39 @@ export default async function TutorAnalyticsPage({
     }))
     .filter((item) => item.value > 0);
 
-  // ---- top students by attendance (from this tutor) ----
-  const students = Array.from(studentMap.entries()).map(([id, name]) => ({
-    id,
-    name,
-  }));
+  const studentTotals = new Map<number, { total: number; attended: number }>();
+  for (const row of studentAttendanceStats) {
+    const entry = studentTotals.get(row.studentId) ?? {
+      total: 0,
+      attended: 0,
+    };
+    entry.total += row._count;
+    if (
+      row.studentAttendanceStatus !== null &&
+      [AttendanceStatus.ATTENDED, AttendanceStatus.LATE].includes(
+        row.studentAttendanceStatus,
+      )
+    ) {
+      entry.attended += row._count;
+    }
+    studentTotals.set(row.studentId, entry);
+  }
 
-  const topStudents = await Promise.all(
-    students.map(async (student) => {
-      const studentStats = await db.sessionParticipant.groupBy({
-        by: ["studentAttendanceStatus"],
-        where: {
-          studentId: student.id,
-          session: {
-            tutorId,
-            startTime: { lte: dayjs().toDate() },
-            cancelledBy: null,
-          },
-        },
-        _count: true,
-      });
-
-      const total = studentStats.reduce((sum, g) => sum + g._count, 0);
-      const attended = studentStats
-        .filter(
-          (g) =>
-            g.studentAttendanceStatus !== null &&
-            [AttendanceStatus.ATTENDED, AttendanceStatus.LATE].includes(
-              g.studentAttendanceStatus,
-            ),
-        )
-        .reduce((sum, g) => sum + g._count, 0);
-
-      const rate = total > 0 ? Math.round((attended / total) * 100) : 0;
+  const topStudents = studentIds
+    .map((studentId) => {
+      const stats = studentTotals.get(studentId) ?? { total: 0, attended: 0 };
       return {
-        studentId: student.id,
-        studentName: student.name,
-        attendanceRate: rate,
+        studentId,
+        studentName: studentMap.get(studentId) ?? "",
+        attendanceRate:
+          stats.total > 0
+            ? Math.round((stats.attended / stats.total) * 100)
+            : 0,
         programName: "—",
       };
-    }),
-  ).then((results) =>
-    results.sort((a, b) => b.attendanceRate - a.attendanceRate).slice(0, 5),
-  );
+    })
+    .sort((a, b) => b.attendanceRate - a.attendanceRate)
+    .slice(0, 5);
 
   return (
     <TutorAnalyticsClient

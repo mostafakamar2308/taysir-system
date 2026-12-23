@@ -1,15 +1,12 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+
+const GroupPerformanceChart = dynamic(() => import("./groupPerformanceChart"), {
+  ssr: false,
+  loading: () => <div className="h-[300px] w-full animate-pulse rounded bg-muted" />,
+});
 
 interface Props {
   performances: {
@@ -36,15 +33,7 @@ export default function GroupPerformanceCard({ performances }: Props) {
         {data.length === 0 ? (
           <p className="text-muted-foreground text-sm">لا توجد تقييمات بعد</p>
         ) : (
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="name" />
-              <YAxis domain={[0, 5]} />
-              <Tooltip />
-              <Bar dataKey="rating" fill="#10b981" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          <GroupPerformanceChart data={data} />
         )}
       </CardContent>
     </Card>

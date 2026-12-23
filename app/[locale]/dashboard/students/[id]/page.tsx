@@ -29,55 +29,68 @@ export default async function StudentProfilePage({
   const id = parseInt((await params).id);
   if (isNaN(id)) notFound();
 
-  const student = await db.student.findUnique({
-    where: { id },
-    include: {
-      user: true,
-      currency: true,
-      studentAvailabilities: true,
-      notes: { include: { author: true }, orderBy: { createdAt: "desc" } },
-      payments: { include: { currency: true } },
-      // Active groups → currentTutor
-      groupMemberships: {
-        where: { active: true },
-        include: {
-          group: {
-            include: {
-              currentTutor: {
-                include: { user: { select: { id: true, name: true } } },
+  const [student, tutors, summaryRes, reports] = await Promise.all([
+    db.student.findUnique({
+      where: { id },
+      include: {
+        user: true,
+        currency: true,
+        studentAvailabilities: true,
+        notes: { include: { author: true }, orderBy: { createdAt: "desc" } },
+        payments: { include: { currency: true } },
+        // Active groups → currentTutor
+        groupMemberships: {
+          where: { active: true },
+          include: {
+            group: {
+              include: {
+                currentTutor: {
+                  include: { user: { select: { id: true, name: true } } },
+                },
+                _count: { select: { members: { where: { active: true } } } },
               },
-              _count: { select: { members: { where: { active: true } } } },
+            },
+            subscriptions: {
+              where: { status: SubscriptionStatus.active },
+              select: {
+                id: true,
+                sessionCount: true,
+                startDate: true,
+                endDate: true,
+              },
             },
           },
-          subscriptions: {
-            where: { status: SubscriptionStatus.active },
-            select: { id: true, sessionCount: true, startDate: true, endDate: true },
-          },
         },
-      },
-      sessionParticipants: {
-        include: {
-          session: {
-            include: {
-              group: {
-                select: {
-                  id: true,
-                  title: true,
-                  currentTutor: { include: { user: true } },
+        sessionParticipants: {
+          include: {
+            session: {
+              include: {
+                group: {
+                  select: {
+                    id: true,
+                    title: true,
+                    currentTutor: { include: { user: true } },
+                  },
                 },
               },
             },
+            report: true,
+            homeworkSolutions: {
+              take: 1,
+              orderBy: { createdAt: "desc" },
+            },
           },
-          report: true,
-          homeworkSolutions: {
-            take: 1,
-            orderBy: { createdAt: "desc" },
-          },
+          orderBy: { session: { startTime: "desc" } },
         },
-        orderBy: { session: { startTime: "desc" } },
       },
-    },
-  });
+    }),
+    db.tutor.findMany({
+      where: { academyId: currentUser.academyId },
+      include: { user: true },
+    }),
+    getStudentFinancialSummary(id),
+    getStudentReportItems(id),
+  ]);
 
   if (!student) notFound();
 
@@ -190,26 +203,18 @@ export default async function StudentProfilePage({
     sessions,
   };
 
-  const tutors = await db.tutor.findMany({
-    where: { academyId: currentUser.academyId },
-    include: { user: true },
-  });
-
   let financialSummary: Extract<
     Awaited<ReturnType<typeof getStudentFinancialSummary>>,
     { ok: true }
   >["data"] | null = null;
-  {
-    const summaryRes = await getStudentFinancialSummary(id);
-    if (summaryRes.ok) financialSummary = summaryRes.data;
-  }
+  if (summaryRes.ok) financialSummary = summaryRes.data;
 
   return (
     <StudentProfileClient
       tutors={tutors.map((t) => ({ id: t.id, name: t.user.name }))}
       student={transformed}
       financialSummary={financialSummary}
-      reports={await getStudentReportItems(id)}
+      reports={reports}
     />
   );
 }

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import logo from "@/assets/logo-transparent.png";
+import logo from "@/assets/logo-transparent-256.png";
 import { cn } from "@/lib/utils";
 
 const Navbar = () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   LayoutDashboard,
@@ -9,13 +10,8 @@ import {
   Users,
   Calendar,
 } from "lucide-react";
-import FinancialDashboard from "@/components/dashboard/finances/financialDashboard";
-import RevenuesTab from "@/components/dashboard/finances/revenuesTab";
-import ExpensesTab from "@/components/dashboard/finances/expensesTab";
-import SalariesTab from "@/components/dashboard/finances/salariesTab";
-import {
-  ExpenseRecord,
-  PaymentRecord,
+import { Skeleton } from "@/components/ui/skeleton";
+import type {
   PlanOption,
   StudentOption,
   TutorOption,
@@ -28,12 +24,44 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import ExpenseFormDialog from "./expenseFormDialog";
-import PayDueDialog from "./payDueDialog";
+const FinancialDashboard = dynamic(() => import("./financialDashboard"), {
+  ssr: false,
+  loading: () => <TabSkeleton />,
+});
+const RevenuesTab = dynamic(() => import("./revenuesTab"), {
+  ssr: false,
+  loading: () => <TabSkeleton />,
+});
+const ExpensesTab = dynamic(() => import("./expensesTab"), {
+  ssr: false,
+  loading: () => <TabSkeleton />,
+});
+const SalariesTab = dynamic(() => import("./salariesTab"), {
+  ssr: false,
+  loading: () => <TabSkeleton />,
+});
+const ExpenseFormDialog = dynamic(() => import("./expenseFormDialog"), {
+  ssr: false,
+});
+const PayDueDialog = dynamic(() => import("./payDueDialog"), {
+  ssr: false,
+});
+
+function TabSkeleton() {
+  return (
+    <div className="space-y-4 py-4">
+      <Skeleton className="h-8 w-48" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-28 w-full" />
+      </div>
+      <Skeleton className="h-72 w-full" />
+    </div>
+  );
+}
 
 interface FinancesClientProps {
-  initialPayments: PaymentRecord[];
-  initialExpenses: ExpenseRecord[];
   academyId: number;
   students: StudentOption[];
   tutors: TutorOption[];
