@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import db from "@/lib/prisma";
 import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import dayjs from "@/lib/dayjs";
 import { getSessionStatus } from "@/lib/session";
 import type {
@@ -19,12 +20,23 @@ export default async function StudentGroupDetailPage({
   if (isNaN(groupId)) notFound();
 
   const currentUser = await user();
-  if (!currentUser || !currentUser.studentId) redirect("/login");
+  if (
+    !currentUser ||
+    currentUser.role !== Role.Student ||
+    !currentUser.studentId ||
+    !currentUser.academyId
+  ) {
+    redirect("/login");
+  }
 
   const studentId = currentUser.studentId;
 
   const membership = await db.groupStudent.findFirst({
-    where: { studentId, groupId },
+    where: {
+      studentId,
+      groupId,
+      group: { academyId: currentUser.academyId },
+    },
     include: {
       group: {
         include: {

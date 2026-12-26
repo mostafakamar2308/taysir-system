@@ -1,7 +1,10 @@
 "use server";
 
-import { user } from "@/lib/auth";
 import { withResult, fail } from "@/lib/action-result";
+import {
+  assertActorFeature,
+  requireWritableAuthenticated,
+} from "@/lib/authorization";
 import {
   deletePushSubscription,
   isValidPushSubscription,
@@ -11,8 +14,8 @@ import {
 
 export const subscribeToPush = withResult(
   async (subscription: PushSubscriptionInput) => {
-    const currentUser = await user();
-    if (!currentUser) return fail("غير مصرح");
+    const currentUser = await requireWritableAuthenticated();
+    await assertActorFeature(currentUser, "pushNotifications");
     if (!isValidPushSubscription(subscription)) {
       return fail("بيانات الاشتراك غير صالحة");
     }
@@ -23,12 +26,12 @@ export const subscribeToPush = withResult(
 );
 
 export const unsubscribeFromPush = withResult(async (endpoint: string) => {
-  const currentUser = await user();
-  if (!currentUser) return fail("غير مصرح");
+  const currentUser = await requireWritableAuthenticated();
+  await assertActorFeature(currentUser, "pushNotifications");
   if (typeof endpoint !== "string" || endpoint.length === 0) {
     return fail("بيانات الاشتراك غير صالحة");
   }
 
-  await deletePushSubscription(endpoint);
+  await deletePushSubscription(endpoint, currentUser.id);
   return { success: true };
 });

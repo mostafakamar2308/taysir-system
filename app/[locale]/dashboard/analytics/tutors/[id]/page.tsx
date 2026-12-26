@@ -1,5 +1,7 @@
 import db from "@/lib/prisma";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import TutorAnalyticsClient from "@/components/dashboard/tutorAnalytics/viewer";
 import { AttendanceStatus } from "@/types/session";
 import dayjs from "@/lib/dayjs";
@@ -9,11 +11,15 @@ export default async function TutorAnalyticsPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const currentUser = await user();
+  if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId) {
+    redirect("/login");
+  }
   const tutorId = parseInt((await params).id);
   if (isNaN(tutorId)) notFound();
 
-  const tutor = await db.tutor.findUnique({
-    where: { id: tutorId },
+  const tutor = await db.tutor.findFirst({
+    where: { id: tutorId, academyId: currentUser.academyId },
     include: {
       user: true,
       specialities: true,

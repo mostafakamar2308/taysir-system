@@ -2,18 +2,23 @@
 
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { user } from "@/lib/auth";
 import { Role } from "@/types/user";
 import { uploadFile } from "@/lib/uploadFile";
 import { unlink } from "fs/promises";
 import { withResult, fail } from "@/lib/action-result";
 import { sendSingleMessage } from "./tutor/sendMessage";
+import {
+  assertActorFeature,
+  requireAuthenticated,
+  requireWritableAuthenticated,
+} from "@/lib/authorization";
 
 // ─── Tutor/Admin upload assignment ──────────────────────────
 export const uploadAssignment = withResult(
   async (sessionId: number, formData: FormData) => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+    const currentUser = await requireWritableAuthenticated();
+    if (!currentUser.academyId) return fail("غير مصرح");
+    await assertActorFeature(currentUser, "homework");
 
     const session = await db.session.findUnique({
       where: { id: sessionId },
@@ -82,8 +87,9 @@ export const uploadAssignment = withResult(
 
 // ─── Delete assignment (tutor/admin) ────────────────────────
 export const deleteAssignment = withResult(async (sessionId: number) => {
-  const currentUser = await user();
-  if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+  const currentUser = await requireWritableAuthenticated();
+  if (!currentUser.academyId) return fail("غير مصرح");
+  await assertActorFeature(currentUser, "homework");
 
   const session = await db.session.findUnique({
     where: { id: sessionId },
@@ -118,8 +124,9 @@ export type AssignmentWithSolutions = NonNullable<
 export const getAssignmentForSession = withResult(getAssignmentForSessionData);
 
 async function getAssignmentForSessionData(sessionId: number) {
-  const currentUser = await user();
-  if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+  const currentUser = await requireAuthenticated();
+  if (!currentUser.academyId) return fail("غير مصرح");
+  await assertActorFeature(currentUser, "homework");
 
   const assignment = await db.assignment.findUnique({
     where: { sessionId },
@@ -175,8 +182,9 @@ export const gradeSolution = withResult(
     score: number,
     feedback?: string,
   ) => {
-    const currentUser = await user();
-    if (!currentUser) return fail("غير مصرح");
+    const currentUser = await requireWritableAuthenticated();
+    if (!currentUser.academyId) return fail("غير مصرح");
+    await assertActorFeature(currentUser, "homework");
 
     const solution = await db.homeworkSolution.findUnique({
       where: { id: solutionId },
@@ -187,6 +195,9 @@ export const gradeSolution = withResult(
       },
     });
     if (!solution) return fail("الحل غير موجود");
+    if (solution.assignment.session.academyId !== currentUser.academyId) {
+      return fail("غير مصرح بالتقييم");
+    }
 
     const isTutor = currentUser.tutorId === solution.assignment.session.tutorId;
     const isAdmin = currentUser.role === Role.Admin;

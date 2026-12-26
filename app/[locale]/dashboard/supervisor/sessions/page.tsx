@@ -23,8 +23,8 @@ export default async function SupervisorSessionsPage({
   // its week so it appears in the list and the detail panel can open.
   let effectiveWeek = week;
   if (sessionId && !isNaN(parseInt(sessionId))) {
-    const target = await db.session.findUnique({
-      where: { id: parseInt(sessionId) },
+    const target = await db.session.findFirst({
+      where: { id: parseInt(sessionId), academyId: supervisor.academyId },
       select: { startTime: true },
     });
     if (target) {

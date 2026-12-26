@@ -3,8 +3,8 @@
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import dayjs from "@/lib/dayjs";
-import { user } from "@/lib/auth";
 import { Role } from "@/types/user";
+import { requireRole, requireWritableRole } from "@/lib/authorization";
 import { withResult, fail } from "@/lib/action-result";
 import { getAcademySchedulingSettings } from "@/lib/academySettings";
 import {
@@ -46,8 +46,8 @@ type CreateRecurringScheduleInput = {
 
 export const createRecurringSchedule = withResult(
   async (input: CreateRecurringScheduleInput) => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+    const currentUser = await requireWritableRole(Role.Admin, Role.Tutor);
+    if (!currentUser.academyId) return fail("غير مصرح");
 
     if (currentUser.role === Role.Tutor) {
       const tutor = await db.tutor.findUnique({
@@ -135,8 +135,8 @@ type UpdateRecurringScheduleInput = {
 
 export const updateRecurringSchedule = withResult(
   async (input: UpdateRecurringScheduleInput) => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+    const currentUser = await requireWritableRole(Role.Admin, Role.Tutor);
+    if (!currentUser.academyId) return fail("غير مصرح");
 
     const existing = await db.recurringSchedule.findUnique({
       where: { id: input.id },
@@ -219,14 +219,20 @@ export const updateRecurringSchedule = withResult(
 );
 
 export const deleteRecurringSchedule = withResult(async (id: number) => {
-  const currentUser = await user();
-  if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+  const currentUser = await requireWritableRole(Role.Admin, Role.Tutor);
+  if (!currentUser.academyId) return fail("غير مصرح");
 
   const existing = await db.recurringSchedule.findUnique({
     where: { id },
   });
   if (!existing || existing.academyId !== currentUser.academyId) {
     return fail("الجدول غير موجود");
+  }
+  if (
+    currentUser.role === Role.Tutor &&
+    existing.tutorId !== currentUser.tutorId
+  ) {
+    return fail("غير مصرح");
   }
 
   await db.recurringSchedule.update({
@@ -239,8 +245,12 @@ export const deleteRecurringSchedule = withResult(async (id: number) => {
 
 export const getRecurringSchedules = withResult(
   async (academyId: number, groupId?: number) => {
-    const currentUser = await user();
-    if (!currentUser || currentUser.academyId !== academyId) {
+    const currentUser = await requireRole(
+      Role.Admin,
+      Role.Supervisor,
+      Role.Tutor,
+    );
+    if (!currentUser.academyId || currentUser.academyId !== academyId) {
       return fail("غير مصرح");
     }
 
@@ -273,14 +283,20 @@ export const getRecurringSchedules = withResult(
 
 export const skipRecurringDate = withResult(
   async (scheduleId: number, date: string) => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+    const currentUser = await requireWritableRole(Role.Admin, Role.Tutor);
+    if (!currentUser.academyId) return fail("غير مصرح");
 
     const schedule = await db.recurringSchedule.findUnique({
       where: { id: scheduleId },
     });
     if (!schedule || schedule.academyId !== currentUser.academyId) {
       return fail("الجدول غير موجود");
+    }
+    if (
+      currentUser.role === Role.Tutor &&
+      schedule.tutorId !== currentUser.tutorId
+    ) {
+      return fail("غير مصرح");
     }
 
     const currentSkipped = (schedule.skippedDates as string[]) ?? [];
@@ -301,14 +317,20 @@ export const skipRecurringDate = withResult(
 
 export const unskipRecurringDate = withResult(
   async (scheduleId: number, date: string) => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+    const currentUser = await requireWritableRole(Role.Admin, Role.Tutor);
+    if (!currentUser.academyId) return fail("غير مصرح");
 
     const schedule = await db.recurringSchedule.findUnique({
       where: { id: scheduleId },
     });
     if (!schedule || schedule.academyId !== currentUser.academyId) {
       return fail("الجدول غير موجود");
+    }
+    if (
+      currentUser.role === Role.Tutor &&
+      schedule.tutorId !== currentUser.tutorId
+    ) {
+      return fail("غير مصرح");
     }
 
     const currentSkipped = (schedule.skippedDates as string[]) ?? [];
@@ -328,17 +350,23 @@ export const unskipRecurringDate = withResult(
  */
 export const materializeRecurringSession = withResult(
   async (scheduleId: number, date: string) => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+    const currentUser = await requireWritableRole(Role.Admin, Role.Tutor);
+    if (!currentUser.academyId) return fail("غير مصرح");
 
     let tutorId: number | undefined;
     if (currentUser.role === Role.Tutor) {
-      const tutor = await db.tutor.findUnique({
-        where: { userId: currentUser.id },
-        select: { id: true },
+      const schedule = await db.recurringSchedule.findUnique({
+        where: { id: scheduleId },
+        select: { tutorId: true, academyId: true },
       });
-      if (!tutor) return fail("غير مصرح");
-      tutorId = tutor.id;
+      if (
+        !schedule ||
+        schedule.academyId !== currentUser.academyId ||
+        schedule.tutorId !== currentUser.tutorId
+      ) {
+        return fail("غير مصرح");
+      }
+      tutorId = currentUser.tutorId;
       const settings = await getAcademySchedulingSettings(
         currentUser.academyId,
       );

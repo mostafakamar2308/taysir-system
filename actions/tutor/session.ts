@@ -2,24 +2,26 @@
 
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { withResult, fail } from "@/lib/action-result";
 import { getSessionStatus } from "@/lib/session";
 import { SessionStatus } from "@/types/session";
+import { requireWritableTutor } from "@/lib/authorization";
 
 export const updateSessionDetails = withResult(
   async (sessionId: number, data: { topic?: string | null; notes?: string | null }) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload || !payload.tutorId) return fail("غير مصرح");
+    const actor = await requireWritableTutor();
 
     const session = await db.session.findUnique({
       where: { id: sessionId },
-      select: { tutorId: true },
+      select: { tutorId: true, academyId: true },
     });
     if (!session) return fail("الحصة غير موجودة");
-    if (session.tutorId !== payload.tutorId) return fail("غير مصرح");
+    if (
+      session.tutorId !== actor.tutorId ||
+      session.academyId !== actor.academyId
+    ) {
+      return fail("غير مصرح");
+    }
 
     await db.session.update({
       where: { id: sessionId },
@@ -40,17 +42,19 @@ export const updateSessionZoomLink = withResult(
       zoomUrl?: string | null;
     },
   ) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload || !payload.tutorId) return fail("غير مصرح");
+    const actor = await requireWritableTutor();
 
     const session = await db.session.findUnique({
       where: { id: sessionId },
-      select: { tutorId: true },
+      select: { tutorId: true, academyId: true },
     });
     if (!session) return fail("الحصة غير موجودة");
-    if (session.tutorId !== payload.tutorId) return fail("غير مصرح");
+    if (
+      session.tutorId !== actor.tutorId ||
+      session.academyId !== actor.academyId
+    ) {
+      return fail("غير مصرح");
+    }
 
     await db.session.update({
       where: { id: sessionId },
@@ -70,17 +74,24 @@ export const updateSessionRecordingLink = withResult(
       recordingLink?: string | null;
     },
   ) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload || !payload.tutorId) return fail("غير مصرح");
+    const actor = await requireWritableTutor();
 
     const session = await db.session.findUnique({
       where: { id: sessionId },
-      select: { tutorId: true, startTime: true, cancelledBy: true },
+      select: {
+        tutorId: true,
+        academyId: true,
+        startTime: true,
+        cancelledBy: true,
+      },
     });
     if (!session) return fail("الحصة غير موجودة");
-    if (session.tutorId !== payload.tutorId) return fail("غير مصرح");
+    if (
+      session.tutorId !== actor.tutorId ||
+      session.academyId !== actor.academyId
+    ) {
+      return fail("غير مصرح");
+    }
     if (getSessionStatus(session) !== SessionStatus.COMPLETED) {
       return fail("لا يمكن إضافة رابط التسجيل إلا بعد انتهاء الحصة");
     }

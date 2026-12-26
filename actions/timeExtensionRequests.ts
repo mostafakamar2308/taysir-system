@@ -3,18 +3,19 @@
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import dayjs from "@/lib/dayjs";
-import { Role } from "@/types/user";
-import { user } from "@/lib/auth";
 import { withResult, fail } from "@/lib/action-result";
+import {
+  requireAdmin,
+  requireWritableAdmin,
+  requireWritableTutor,
+} from "@/lib/authorization";
 import { TimeExtensionRequestStatus } from "@/types/timeExtension";
 
 const MAX_EXTENSION_MINUTES = 240;
 
 export const createTimeExtensionRequest = withResult(
   async (sessionId: number, addedMinutes: number) => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId || !currentUser.tutorId)
-      return fail("غير مصرح");
+    const currentUser = await requireWritableTutor();
 
     if (
       !Number.isInteger(addedMinutes) ||
@@ -65,14 +66,7 @@ export const createTimeExtensionRequest = withResult(
 );
 
 export const getTimeExtensionRequests = withResult(async () => {
-  const currentUser = await user();
-  if (
-    !currentUser ||
-    !currentUser.academyId ||
-    (currentUser.role !== Role.Admin && currentUser.role !== Role.SuperAdmin)
-  ) {
-    return fail("غير مصرح");
-  }
+  const currentUser = await requireAdmin();
 
   const requests = await db.timeExtensionRequest.findMany({
     where: { session: { academyId: currentUser.academyId } },
@@ -131,11 +125,7 @@ export const getTimeExtensionRequests = withResult(async () => {
 
 export const decideTimeExtensionRequest = withResult(
   async (requestId: number, accept: boolean) => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId)
-      return fail("غير مصرح");
-    if (currentUser.role !== Role.Admin && currentUser.role !== Role.SuperAdmin)
-      return fail("غير مصرح");
+    const currentUser = await requireWritableAdmin();
 
     const request = await db.timeExtensionRequest.findFirst({
       where: {

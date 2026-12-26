@@ -1,9 +1,9 @@
 "use server";
 
 import db from "@/lib/prisma";
-import { user } from "@/lib/auth";
 import { Role } from "@/types/user";
 import { withResult, fail } from "@/lib/action-result";
+import { requireRole } from "@/lib/authorization";
 
 const PAGE_SIZE = 30;
 
@@ -14,8 +14,7 @@ export const getWhatsAppMessages = withResult(
     page?: number;
     pageSize?: number;
   }) => {
-    const currentUser = await user();
-    if (!currentUser) return fail("غير مصرح");
+    const currentUser = await requireRole(Role.Admin, Role.SuperAdmin);
 
     let academyId = opts.academyId ?? null;
     if (currentUser.role !== Role.SuperAdmin) {
@@ -75,8 +74,7 @@ export const getWhatsAppMessages = withResult(
 );
 
 export const getWhatsAppMessageStats = withResult(async (academyId?: number) => {
-  const currentUser = await user();
-  if (!currentUser) return fail("غير مصرح");
+  const currentUser = await requireRole(Role.Admin, Role.SuperAdmin);
 
   let scope: { academyId?: number } = {};
   if (currentUser.role !== Role.SuperAdmin) {

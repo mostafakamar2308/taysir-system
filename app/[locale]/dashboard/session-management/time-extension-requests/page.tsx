@@ -8,7 +8,7 @@ import TimeExtensionRequestsViewer from "@/components/dashboard/timeExtensionReq
 export default async function TimeExtensionRequestsPage() {
   const currentUser = await user();
   if (!currentUser) redirect("/login");
-  if (currentUser.role !== Role.Admin && currentUser.role !== Role.SuperAdmin)
+  if (currentUser.role !== Role.Admin || !currentUser.academyId)
     redirect("/login");
 
   const res = await getTimeExtensionRequests();

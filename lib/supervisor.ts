@@ -1,11 +1,17 @@
 import db from "@/lib/prisma";
-import { user } from "@/lib/auth";
+import {
+  assertActorFeature,
+  getCurrentActor,
+  requireWritableRole,
+} from "@/lib/authorization";
+import { fail } from "@/lib/action-result";
+import { Role } from "@/types/user";
 
 export async function getCurrentSupervisor() {
-  const currentUser = await user();
-  if (!currentUser || !currentUser.id) return null;
-  return db.supervisor.findUnique({
-    where: { userId: currentUser.id },
+  const actor = await getCurrentActor();
+  if (!actor || actor.role !== Role.Supervisor || !actor.academyId) return null;
+  return db.supervisor.findFirst({
+    where: { userId: actor.id, academyId: actor.academyId },
   });
 }
 
@@ -22,13 +28,35 @@ export function supervisorSessionScope(supervisorId: number) {
 export async function assertSupervisorCanAccessSession(
   supervisorId: number,
   session: {
+    academyId?: number;
     supervisorId: number | null;
     tutor: { defaultSupervisorId: number | null };
   },
 ) {
+  const supervisor = await db.supervisor.findUnique({
+    where: { id: supervisorId },
+    select: { academyId: true },
+  });
+  if (
+    !supervisor ||
+    (session.academyId !== undefined &&
+      session.academyId !== supervisor.academyId)
+  ) {
+    throw new Error("غير مصرح للوصول إلى هذه الحصة");
+  }
   if (session.supervisorId !== supervisorId) {
     if (session.tutor.defaultSupervisorId !== supervisorId) {
       throw new Error("غير مصرح للوصول إلى هذه الحصة");
     }
   }
+}
+
+export async function requireWritableSupervisor() {
+  const actor = await requireWritableRole(Role.Supervisor);
+  await assertActorFeature(actor, "supervisorManagement");
+  const supervisor = await db.supervisor.findFirst({
+    where: { userId: actor.id, academyId: actor.academyId! },
+  });
+  if (!supervisor) return fail("غير مصرح");
+  return supervisor;
 }

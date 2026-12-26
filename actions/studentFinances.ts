@@ -1,12 +1,10 @@
 "use server";
 
 import db from "@/lib/prisma";
-import { user } from "@/lib/auth";
 import dayjs from "@/lib/dayjs";
 import { revalidatePath } from "next/cache";
 import { PaymentStatus } from "@/types/payment";
 import { SubscriptionStatus } from "@/types/subscription";
-import { Role } from "@/types/user";
 import { markStudentSubscribed } from "@/lib/studentStatus";
 import {
   computeStudentFinancialSummary,
@@ -15,13 +13,8 @@ import {
 } from "@/lib/studentFinances";
 import { loadAcademyStudentFinancialRows } from "@/lib/studentFinancesLoader";
 import { withResult, fail } from "@/lib/action-result";
-
-async function requireAdmin() {
-  const currentUser = await user();
-  if (!currentUser?.academyId || currentUser.role !== Role.Admin)
-    return fail("غير مصرح");
-  return currentUser;
-}
+import { requireAdmin, requireRole, requireWritableAdmin } from "@/lib/authorization";
+import { Role } from "@/types/user";
 
 async function getConversionMap(academyId: number) {
   const [academy, rates] = await Promise.all([
@@ -237,7 +230,7 @@ export const recordStudentPayment = withResult(async (
     allocations: PaymentAllocationInput[];
   },
 ) => {
-    const admin = await requireAdmin();
+    const admin = await requireWritableAdmin();
     const academyId = admin.academyId!;
 
     const student = await db.student.findUnique({
@@ -311,7 +304,7 @@ export const renewSubscription = withResult(async (
     startDate: string;
   },
 ) => {
-    const admin = await requireAdmin();
+    const admin = await requireWritableAdmin();
     const academyId = admin.academyId!;
 
     const sub = await db.subscription.findUnique({
@@ -389,14 +382,14 @@ export const renewSubscription = withResult(async (
           status: SubscriptionStatus.active,
         },
       });
-    });
 
-    await markStudentSubscribed(
-      db,
-      sub.groupStudent.studentId,
-      admin.id,
-      academyId,
-    );
+      await markStudentSubscribed(
+        tx,
+        sub.groupStudent.studentId,
+        admin.id,
+        academyId,
+      );
+    });
 
     revalidatePath("/ar/dashboard");
     revalidatePath(`/ar/dashboard/students/${sub.groupStudent.studentId}`);
@@ -413,11 +406,13 @@ export const getRemainingSessionsForStudents = withResult(async (
   studentIds: number[],
   groupId?: number,
 ) => {
+    const actor = await requireRole(Role.Admin, Role.Supervisor, Role.Tutor);
+    if (!actor.academyId) return fail("غير مصرح");
     const uniqueIds = Array.from(new Set(studentIds));
     if (uniqueIds.length === 0) return new Map();
 
     const students = await db.student.findMany({
-      where: { id: { in: uniqueIds } },
+      where: { id: { in: uniqueIds }, academyId: actor.academyId },
       select: {
         id: true,
         groupMemberships: {
@@ -530,7 +525,7 @@ export const setStudentBillingDate = withResult(async (
   studentId: number,
   date: string | null,
 ) => {
-    const admin = await requireAdmin();
+    const admin = await requireWritableAdmin();
     const academyId = admin.academyId!;
 
     const student = await db.student.findUnique({

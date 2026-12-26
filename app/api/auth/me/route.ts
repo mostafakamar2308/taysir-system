@@ -1,16 +1,11 @@
 import { NextResponse } from "next/server";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
+import { getCurrentActor } from "@/lib/authorization";
 
 export async function GET() {
-  const token = await getTokenFromCookie();
-  if (!token) {
+  const actor = await getCurrentActor();
+  if (!actor) {
     return NextResponse.json({ user: null }, { status: 401 });
   }
 
-  const payload = verifyToken(token);
-  if (!payload) {
-    return NextResponse.json({ user: null }, { status: 401 });
-  }
-
-  return NextResponse.json({ user: payload });
+  return NextResponse.json({ user: actor });
 }

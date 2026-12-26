@@ -170,6 +170,14 @@ describe("academy chat rooms", () => {
       ).toBe(true);
     }
 
+    w.loginAs({
+      userId: w.student1UserId,
+      name: "TEST-STUDENT-1",
+      role: Role.Student,
+      academyId: w.academyId,
+      tutorId: null,
+      studentId: w.student1Id,
+    });
     const studentChats = await getChatsForUser(
       w.student1UserId,
       Role.Student,

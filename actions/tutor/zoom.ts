@@ -2,14 +2,11 @@
 
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { withResult, fail } from "@/lib/action-result";
+import { requireWritableTutor } from "@/lib/authorization";
 
 export const setZoomLink = withResult(async (formData: FormData) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload || !payload.tutorId) return fail("غير مصرح");
+  const actor = await requireWritableTutor();
 
   const zoomUrl = formData.get("zoomUrl") as string;
 
@@ -18,7 +15,7 @@ export const setZoomLink = withResult(async (formData: FormData) => {
   }
 
   await db.tutor.update({
-    where: { id: payload.tutorId },
+    where: { id: actor.tutorId },
     data: {
       zoomUrl,
       zoomAuthenticated: true,
@@ -29,13 +26,10 @@ export const setZoomLink = withResult(async (formData: FormData) => {
 });
 
 export const unlinkZoom = withResult(async () => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload || !payload.tutorId) return fail("غير مصرح");
+  const actor = await requireWritableTutor();
 
   await db.tutor.update({
-    where: { id: payload.tutorId },
+    where: { id: actor.tutorId },
     data: {
       zoomAuthenticated: false,
       zoomAccessToken: null,

@@ -2,8 +2,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/prisma";
 import { encrypt } from "@/lib/encryption";
-import { cookies } from "next/headers";
-import { verifyToken } from "@/lib/jwt";
+import { getCurrentActor } from "@/lib/authorization";
+import { Role } from "@/types/user";
+import { getAcademySubscriptionState, getReadOnlyMessage } from "@/lib/entitlements";
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -11,7 +12,6 @@ export async function GET(request: NextRequest) {
   // const state = searchParams.get("state");
 
   // // 1. Validate state
-  const cookieStore = await cookies();
   // const storedState = cookieStore.get("zoom_oauth_state")?.value;
   // console.log({ state, code, storedState });
   // if (!storedState || storedState !== state) {
@@ -70,9 +70,9 @@ export async function GET(request: NextRequest) {
   const zoomUser = await userResponse.json();
   const zoomUserId = zoomUser.id;
 
-  // 4. Get current tutor from JWT cookie
-  const tokenCookie = cookieStore.get("token")?.value;
-  if (!tokenCookie) {
+  // 4. Get current tutor from the database-backed session
+  const actor = await getCurrentActor();
+  if (!actor) {
     return NextResponse.redirect(
       new URL(
         "/ar/dashboard/tutor/zoom?message=not_authenticated",
@@ -80,10 +80,16 @@ export async function GET(request: NextRequest) {
       ),
     );
   }
-  const payload = verifyToken(tokenCookie);
-  if (!payload?.tutorId) {
+  if (actor.role !== Role.Tutor || !actor.tutorId || !actor.academyId) {
     return NextResponse.redirect(
       new URL("/ar/dashboard/tutor/zoom?message=not_tutor", request.url),
+    );
+  }
+  const subscription = await getAcademySubscriptionState(actor.academyId);
+  if (!subscription.isWritable) {
+    console.warn(getReadOnlyMessage(subscription.state));
+    return NextResponse.redirect(
+      new URL("/ar/dashboard/tutor/zoom?message=read_only", request.url),
     );
   }
 
@@ -93,7 +99,7 @@ export async function GET(request: NextRequest) {
   const expiryDate = new Date(Date.now() + expires_in * 1000);
 
   await db.tutor.update({
-    where: { id: payload.tutorId },
+    where: { id: actor.tutorId },
     data: {
       zoomAuthenticated: true,
       zoomAccessToken: encryptedAccessToken,

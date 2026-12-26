@@ -2,7 +2,6 @@
 
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { user } from "@/lib/auth";
 import dayjs from "@/lib/dayjs";
 import { SubscriptionStatus } from "@/types/subscription";
 import { PaymentStatus } from "@/types/payment";
@@ -10,11 +9,14 @@ import { markStudentSubscribed } from "@/lib/studentStatus";
 import { Prisma } from "@/generated/prisma/client";
 import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
+import {
+  assertTutorInAcademy,
+  requireAdmin,
+  requireWritableAdmin,
+} from "@/lib/authorization";
 
 async function ensureAdmin() {
-  const currentUser = await user();
-  if (!currentUser || !currentUser.academyId) return null;
-  return currentUser;
+  return requireAdmin();
 }
 
 // ---------- Group chat room helpers ----------
@@ -176,7 +178,7 @@ export const getAcademyGroups = withResult(async () => {
 
 // Create group
 export const createGroup = withResult(async (formData: FormData) => {
-  const admin = await ensureAdmin();
+  const admin = await requireWritableAdmin();
   const academyId = admin?.academyId;
   if (!academyId) return fail("غير مصرح");
 
@@ -196,6 +198,7 @@ export const createGroup = withResult(async (formData: FormData) => {
   if (studentIds.length < 2)
     return fail("يجب اختيار طالبين على الأقل لإنشاء مجموعة");
 
+  await assertTutorInAcademy(tutorId, academyId);
   const tutor = await db.tutor.findUnique({
     where: { id: tutorId },
     select: { userId: true },
@@ -246,8 +249,8 @@ export const createGroup = withResult(async (formData: FormData) => {
 // Update group (title, tutor, rate)
 export const updateGroup = withResult(
   async (groupId: number, formData: FormData) => {
-    const admin = await ensureAdmin();
-    const academyId = admin?.academyId;
+    const admin = await requireWritableAdmin();
+    const academyId = admin.academyId;
     if (!academyId) return fail("غير مصرح");
 
     const group = await db.group.findUnique({
@@ -264,6 +267,7 @@ export const updateGroup = withResult(
       : null;
 
     if (!title || !tutorId) return fail("العنوان والمعلم مطلوبان");
+    await assertTutorInAcademy(tutorId, academyId);
 
     await db.$transaction(async (tx) => {
       await tx.group.update({
@@ -304,7 +308,7 @@ export const addStudentsToGroup = withResult(
     groupId: number,
     studentIds: number[],
   ) => {
-    const admin = await ensureAdmin();
+    const admin = await requireWritableAdmin();
     const academyId = admin?.academyId;
     if (!academyId) return fail("غير مصرح");
 
@@ -318,8 +322,16 @@ export const addStudentsToGroup = withResult(
     });
     if (!group || group.academyId !== academyId) return fail("غير مصرح");
 
+    const uniqueStudentIds = Array.from(new Set(studentIds));
+    const validStudents = await db.student.count({
+      where: { id: { in: uniqueStudentIds }, academyId },
+    });
+    if (validStudents !== uniqueStudentIds.length) {
+      return fail("أحد الطلاب غير موجود");
+    }
+
     await db.$transaction(async (tx) => {
-      for (const sid of studentIds) {
+      for (const sid of uniqueStudentIds) {
         const gs = await tx.groupStudent.upsert({
           where: { groupId_studentId: { groupId, studentId: sid } },
           update: { active: true, leftAt: null },
@@ -348,7 +360,7 @@ export const addStudentsToGroup = withResult(
         tx,
         groupId,
         academyId,
-        studentIds,
+        uniqueStudentIds,
         group.currentTutor.userId,
       );
     });
@@ -363,7 +375,7 @@ export const removeStudentsFromGroup = withResult(
     groupId: number,
     studentIds: number[],
   ) => {
-    const admin = await ensureAdmin();
+    const admin = await requireWritableAdmin();
     const academyId = admin?.academyId;
     if (!academyId) return fail("غير مصرح");
 
@@ -373,16 +385,24 @@ export const removeStudentsFromGroup = withResult(
     });
     if (!group || group.academyId !== academyId) return fail("غير مصرح");
 
+    const uniqueStudentIds = Array.from(new Set(studentIds));
+    const validStudents = await db.student.count({
+      where: { id: { in: uniqueStudentIds }, academyId },
+    });
+    if (validStudents !== uniqueStudentIds.length) {
+      return fail("أحد الطلاب غير موجود");
+    }
+
     await db.$transaction(async (tx) => {
       await tx.groupStudent.updateMany({
-        where: { groupId, studentId: { in: studentIds } },
+        where: { groupId, studentId: { in: uniqueStudentIds } },
         data: { active: false, leftAt: new Date() },
       });
 
       const room = await tx.groupChatRoom.findUnique({ where: { groupId } });
       if (room) {
         const students = await tx.student.findMany({
-          where: { id: { in: studentIds } },
+          where: { id: { in: uniqueStudentIds }, academyId },
           select: { userId: true },
         });
         for (const s of students) {
@@ -402,7 +422,7 @@ export const toggleStudentMembership = withResult(
     studentId: number,
     active: boolean,
   ) => {
-    const admin = await ensureAdmin();
+    const admin = await requireWritableAdmin();
     const academyId = admin?.academyId;
     if (!academyId) return fail("غير مصرح");
 
@@ -419,8 +439,8 @@ export const toggleStudentMembership = withResult(
     await db.$transaction(async (tx) => {
       const room = await ensureGroupChatRoom(tx, groupId, academyId);
       const student = await tx.student.findUnique({
-        where: { id: studentId },
-        select: { userId: true, currencyId: true },
+        where: { id: studentId, academyId },
+        select: { userId: true, currencyId: true, academyId: true },
       });
       if (!student) return fail("الطالب غير موجود");
 
@@ -472,8 +492,8 @@ async function getManagedGroupStudent(
   groupStudentId: number,
   academyId: number,
 ) {
-  return db.groupStudent.findUnique({
-    where: { id: groupStudentId },
+  return db.groupStudent.findFirst({
+    where: { id: groupStudentId, group: { academyId } },
     select: {
       id: true,
       studentId: true,
@@ -499,7 +519,7 @@ export const createSubscriptionForEnrollment = withResult(
       };
     },
   ) => {
-    const admin = await ensureAdmin();
+    const admin = await requireWritableAdmin();
     const academyId = admin?.academyId;
     if (!academyId) return fail("غير مصرح");
 
@@ -571,7 +591,7 @@ export const updateSubscription = withResult(
       status?: number;
     },
   ) => {
-    const admin = await ensureAdmin();
+    const admin = await requireWritableAdmin();
     const academyId = admin?.academyId;
     if (!academyId) return fail("غير مصرح");
 
@@ -612,7 +632,7 @@ export const updateSubscription = withResult(
 );
 
 export const cancelSubscription = withResult(async (subscriptionId: number) => {
-  const admin = await ensureAdmin();
+  const admin = await requireWritableAdmin();
   const academyId = admin?.academyId;
   if (!academyId) return fail("غير مصرح");
 

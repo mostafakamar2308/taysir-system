@@ -1,12 +1,15 @@
 "use server";
 
 import db from "@/lib/prisma";
-import { user } from "@/lib/auth";
 import dayjs from "@/lib/dayjs";
 import { revalidatePath } from "next/cache";
 import { withResult, fail } from "@/lib/action-result";
+import {
+  requireAdmin,
+  requireTutor,
+  requireWritableAdmin,
+} from "@/lib/authorization";
 import { PaymentStatus } from "@/types/payment";
-import { Role } from "@/types/user";
 import {
   computeTutorFinancialSummary,
 } from "@/lib/tutorFinances";
@@ -14,13 +17,6 @@ import { getTutorPeriodRange } from "@/lib/tutorPeriod";
 import type {
   TutorFinancesInput,
 } from "@/types/tutorFinances";
-
-async function requireAdmin() {
-  const currentUser = await user();
-  if (!currentUser?.academyId || currentUser.role !== Role.Admin)
-    return fail("غير مصرح");
-  return currentUser;
-}
 
 async function getConversionMap(academyId: number) {
   const academy = await db.academy.findUnique({
@@ -149,14 +145,8 @@ export const getTutorFinancialSummary = withResult(
 );
 
 export const getTutorSelfFinances = withResult(async () => {
-  const currentUser = await user();
-  if (!currentUser?.tutorId) return fail("غير مصرح");
-  const tutor = await db.tutor.findUnique({
-    where: { id: currentUser.tutorId },
-    select: { academyId: true },
-  });
-  if (!tutor?.academyId) return fail("غير مصرح");
-  return loadTutorFinances(currentUser.tutorId, tutor.academyId);
+  const actor = await requireTutor();
+  return loadTutorFinances(actor.tutorId, actor.academyId);
 });
 
 // ---------- Record payment (one Expense row per allocated period) ----------
@@ -177,7 +167,7 @@ export const recordTutorPayment = withResult(
       allocations: TutorPaymentAllocationInput[];
     },
   ) => {
-    const admin = await requireAdmin();
+    const admin = await requireWritableAdmin();
     const academyId = admin.academyId!;
 
     const tutor = await db.tutor.findUnique({
@@ -237,7 +227,7 @@ export const recordTutorPayment = withResult(
 // ---------- Reverse a payment (auditable, never deleted) ----------
 
 export const reverseTutorPayment = withResult(async (expenseId: number) => {
-  const admin = await requireAdmin();
+  const admin = await requireWritableAdmin();
   const academyId = admin.academyId!;
 
   const expense = await db.expense.findUnique({

@@ -4,7 +4,7 @@ import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import {
   assertSupervisorCanAccessSession,
-  getCurrentSupervisor,
+  requireWritableSupervisor,
 } from "@/lib/supervisor";
 import { withResult, fail } from "@/lib/action-result";
 import { trackFeature } from "@/lib/featureUsage";
@@ -20,8 +20,7 @@ export const upsertSessionReportBySupervisor = withResult(async (
     comments?: string | null;
   },
 ) => {
-    const supervisor = await getCurrentSupervisor();
-    if (!supervisor) return fail("غير مصرح");
+    const supervisor = await requireWritableSupervisor();
 
     const participant = await db.sessionParticipant.findUnique({
       where: { id: participantId },

@@ -3,8 +3,13 @@
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { withResult, fail } from "@/lib/action-result";
+import {
+  assertAcademyAccess,
+  assertPlanInAcademy,
+  requireAdmin,
+  requireWritableAdmin,
+} from "@/lib/authorization";
 import { PaymentStatus } from "@/types/payment";
 import { SubscriptionStatus } from "@/types/subscription";
 import { trackFeature } from "@/lib/featureUsage";
@@ -19,10 +24,12 @@ const planSchema = z.object({
 });
 
 export const createPlan = withResult(async (formData: FormData) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload) return fail("غير مصرح");
+  const actor = await requireWritableAdmin();
+  const academyId = actor.academyId;
+  const submittedAcademyId = parseInt(formData.get("academyId") as string);
+  if (submittedAcademyId && submittedAcademyId !== academyId) {
+    assertAcademyAccess(actor, submittedAcademyId);
+  }
 
   const rawData = {
     title: formData.get("title"),
@@ -30,7 +37,7 @@ export const createPlan = withResult(async (formData: FormData) => {
     price: parseFloat(formData.get("price") as string),
     billingPeriod: parseInt(formData.get("billingPeriod") as string),
     currencyId: parseInt(formData.get("currencyId") as string),
-    academyId: parseInt(formData.get("academyId") as string),
+    academyId,
   };
   const validated = planSchema.safeParse(rawData);
   if (!validated.success) {
@@ -45,10 +52,8 @@ export const createPlan = withResult(async (formData: FormData) => {
 
 export const updatePlan = withResult(
   async (id: number, formData: FormData) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload) return fail("غير مصرح");
+    const actor = await requireWritableAdmin();
+    await assertPlanInAcademy(id, actor.academyId);
 
     const rawData = {
       title: formData.get("title"),
@@ -70,10 +75,8 @@ export const updatePlan = withResult(
 );
 
 export const deletePlan = withResult(async (id: number) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload) return fail("غير مصرح");
+  const actor = await requireWritableAdmin();
+  await assertPlanInAcademy(id, actor.academyId);
 
   // Check if plan has active subscriptions
   const activeSubscriptions = await db.subscription.count({
@@ -89,6 +92,9 @@ export const deletePlan = withResult(async (id: number) => {
 });
 
 export const getPlans = withResult(async (academyId: number) => {
+  const actor = await requireAdmin();
+  assertAcademyAccess(actor, academyId);
+
   const plans = await db.plan.findMany({
     where: { academyId },
     include: {

@@ -22,7 +22,7 @@ import {
 import { Combobox } from "@/components/ui/combobox";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
-import { createExpense } from "@/actions/expense";
+import { createExpense } from "@/actions/finances";
 import { PaymentMethod, PaymentStatus } from "@/types/payment";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useTranslations } from "next-intl";
@@ -73,13 +73,42 @@ export function AddExpenseDialog({
       });
       return;
     }
-    formData.append("academyId", academyId.toString());
-    if (salary) {
-      formData.delete("tutorId");
-      formData.delete("salaryMonth");
-    }
+    const payload = {
+      date: String(formData.get("date")),
+      description: String(formData.get("description") ?? ""),
+      amount: Number(formData.get("amount")),
+      currencyId: Number(formData.get("currencyId")),
+      status: Number(formData.get("status") ?? PaymentStatus.PENDING),
+      method: formData.get("paymentMethod")
+        ? Number(formData.get("paymentMethod"))
+        : undefined,
+      costCenterId: formData.get("costCenterId")
+        ? Number(formData.get("costCenterId"))
+        : undefined,
+      invoiceUrl: formData.get("invoiceUrl")
+        ? String(formData.get("invoiceUrl"))
+        : undefined,
+      notes: formData.get("notes") ? String(formData.get("notes")) : undefined,
+      tutorId:
+        salary && formData.get("tutorId")
+          ? Number(formData.get("tutorId"))
+          : undefined,
+      salaryMonth:
+        salary && formData.get("salaryMonth")
+          ? String(formData.get("salaryMonth"))
+          : undefined,
+      academyId,
+    };
 
-    await createExpense(formData);
+    const result = await createExpense(payload);
+    if (!result.ok) {
+      toast({
+        title: t("validation.error"),
+        description: result.error,
+        variant: "destructive",
+      });
+      return;
+    }
     setOpen(false);
   };
 

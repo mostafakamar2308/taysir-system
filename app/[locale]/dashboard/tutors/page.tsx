@@ -2,11 +2,14 @@ import db from "@/lib/prisma";
 import TutorsViewer from "@/components/dashboard/tutors/viewer";
 import { user } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { Role } from "@/types/user";
 import { dayLabels } from "@/lib/enums";
 
 const TutorsPage = async () => {
   const currentUser = await user();
-  if (!currentUser) redirect("/login");
+  if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId) {
+    redirect("/login");
+  }
 
   const tutors = await db.tutor.findMany({
     where: {

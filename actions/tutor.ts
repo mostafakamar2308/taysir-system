@@ -5,12 +5,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import { Role } from "@/types/user";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { getSessionStatus } from "@/lib/session";
 import dayjs from "@/lib/dayjs";
 import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
 import { ensurePrivateChatRoom } from "@/lib/chat";
+import {
+  assertTutorInAcademy,
+  requireAuthenticated,
+  requireWritableAdmin,
+} from "@/lib/authorization";
+import { assertTutorCapacity } from "@/lib/entitlements";
 
 const createTutorSchema = z.object({
   name: z.string().min(1, "الاسم مطلوب"),
@@ -34,10 +39,7 @@ const createTutorSchema = z.object({
 });
 
 export const createTutor = withResult(async (formData: FormData) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload || !payload.academyId) return fail("غير مصرح");
+  const payload = await requireWritableAdmin();
 
   const specialitiesStr = formData.get("specialities") as string;
   const specialities = specialitiesStr
@@ -71,14 +73,18 @@ export const createTutor = withResult(async (formData: FormData) => {
   }
   const academy = await db.academy.findUnique({
     where: { id: payload.academyId },
+    select: { id: true },
   });
-  if (!academy || academy.id !== payload.academyId) {
+  if (!academy) {
     return fail("الأكاديمية غير موجودة");
   }
 
   // Create user first
   const hashedPassword = await bcrypt.hash(validated.data.password, 10);
   await db.$transaction(async (tx) => {
+    if (validated.data.active) {
+      await assertTutorCapacity(tx, payload.academyId, 1);
+    }
     const user = await tx.user.create({
       data: {
         email: validated.data.email,
@@ -126,10 +132,8 @@ export const createTutor = withResult(async (formData: FormData) => {
 });
 
 export const updateTutor = withResult(async (id: number, formData: FormData) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload || !payload.academyId) return fail("غير مصرح");
+  const payload = await requireWritableAdmin();
+  await assertTutorInAcademy(id, payload.academyId);
 
   const rawData = {
     name: formData.get("name") as string,
@@ -151,12 +155,18 @@ export const updateTutor = withResult(async (id: number, formData: FormData) => 
 
   const tutor = await db.tutor.findUnique({
     where: { id },
-    select: { userId: true },
+    select: { userId: true, active: true, academyId: true },
   });
-  if (!tutor) return fail("المعلم غير موجود");
+  if (!tutor || tutor.academyId !== payload.academyId) {
+    return fail("المعلم غير موجود");
+  }
 
-  await db.$transaction([
-    db.user.update({
+  await db.$transaction(async (tx) => {
+    if (!tutor.active && rawData.active) {
+      await assertTutorCapacity(tx, payload.academyId, 1);
+    }
+
+    await tx.user.update({
       where: { id: tutor.userId },
       data: {
         name: rawData.name,
@@ -164,8 +174,8 @@ export const updateTutor = withResult(async (id: number, formData: FormData) => 
         phone: rawData.phone,
         timezone: rawData.timezone,
       },
-    }),
-    db.tutor.update({
+    });
+    await tx.tutor.update({
       where: { id },
       data: {
         baseHourlyRate: rawData.baseHourlyRate,
@@ -176,35 +186,23 @@ export const updateTutor = withResult(async (id: number, formData: FormData) => 
         zoomUrl: rawData.zoomUrl,
         zoomAuthenticated: !!rawData.zoomUrl,
       },
-    }),
-  ]);
-
-  revalidatePath(`/ar/dashboard/tutors/${id}`);
-});
-
-export const addTutorNote = withResult(async (tutorId: number, content: string) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload) return fail("غير مصرح");
-
-  await db.note.create({
-    data: {
-      content,
-      targetType: Role.Tutor,
-      targetId: tutorId,
-      tutorId,
-      authorId: payload.id,
-    },
+    });
   });
 
-  revalidatePath(`/ar/dashboard/tutors/${tutorId}`);
+  revalidatePath(`/ar/dashboard/tutors/${id}`);
 });
 
 export const getTutorSessionsForMonth = withResult(async (
   tutorId: number,
   monthStart: string,
 ) => {
+    const actor = await requireAuthenticated();
+    if (actor.role === Role.Admin) {
+      await assertTutorInAcademy(tutorId, actor.academyId ?? -1);
+    } else if (actor.role !== Role.Tutor || actor.tutorId !== tutorId) {
+      return fail("غير مصرح");
+    }
+
     const start = dayjs.utc(monthStart).startOf("month").toDate();
     const end = dayjs.utc(monthStart).endOf("month").toDate();
 
@@ -260,6 +258,13 @@ export const getTutorSessionsForWeek = withResult(async (
   tutorId: number,
   weekStart: string,
 ) => {
+    const actor = await requireAuthenticated();
+    if (actor.role === Role.Admin) {
+      await assertTutorInAcademy(tutorId, actor.academyId ?? -1);
+    } else if (actor.role !== Role.Tutor || actor.tutorId !== tutorId) {
+      return fail("غير مصرح");
+    }
+
     const start = dayjs(weekStart).startOf("day"); // Saturday
     const end = start.add(7, "day");
 

@@ -2,10 +2,9 @@
 
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { withResult, fail } from "@/lib/action-result";
-import { Role } from "@/types/user";
 import { z } from "zod";
+import { requireSuperAdmin } from "@/lib/authorization";
 
 const currencySchema = z.object({
   code: z.string().length(3, "يجب أن يكون الرمز 3 أحرف").toUpperCase(),
@@ -14,11 +13,7 @@ const currencySchema = z.object({
 });
 
 export const createCurrency = withResult(async (data: z.infer<typeof currencySchema>) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload || payload.role !== Role.SuperAdmin)
-    return fail("غير مصرح");
+  await requireSuperAdmin();
 
   const validated = currencySchema.safeParse(data);
   if (!validated.success) {
@@ -36,11 +31,7 @@ export const createCurrency = withResult(async (data: z.infer<typeof currencySch
 
 export const updateCurrency = withResult(
   async (id: number, data: z.infer<typeof currencySchema>) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload || payload.role !== Role.SuperAdmin)
-      return fail("غير مصرح");
+    await requireSuperAdmin();
 
     const validated = currencySchema.safeParse(data);
     if (!validated.success) {
@@ -58,11 +49,7 @@ export const updateCurrency = withResult(
 );
 
 export const deleteCurrency = withResult(async (id: number) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload || payload.role !== Role.SuperAdmin)
-    return fail("غير مصرح");
+  await requireSuperAdmin();
 
   // Check if currency is used by any academy, student, tutor, etc.
   const used = await db.academy.count({ where: { defaultCurrencyId: id } });

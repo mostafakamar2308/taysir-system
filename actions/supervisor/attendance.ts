@@ -4,7 +4,7 @@ import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import {
   assertSupervisorCanAccessSession,
-  getCurrentSupervisor,
+  requireWritableSupervisor,
 } from "@/lib/supervisor";
 import { AttendanceStatus, SessionStatus } from "@/types/session";
 import { getSessionStatus } from "@/lib/session";
@@ -16,8 +16,7 @@ export const markStudentAttendanceBySupervisor = withResult(async (
   status: AttendanceStatus,
   reason?: string,
 ) => {
-    const supervisor = await getCurrentSupervisor();
-    if (!supervisor) return fail("غير مصرح");
+    const supervisor = await requireWritableSupervisor();
 
     const participant = await db.sessionParticipant.findUnique({
       where: { id: participantId },
@@ -25,6 +24,7 @@ export const markStudentAttendanceBySupervisor = withResult(async (
         session: {
           select: {
             id: true,
+            academyId: true,
             supervisorId: true,
             startTime: true,
             cancelledBy: true,
@@ -57,13 +57,13 @@ export const upsertTutorAttendance = withResult(async (
   status: AttendanceStatus,
   notes?: string,
 ) => {
-    const supervisor = await getCurrentSupervisor();
-    if (!supervisor) return fail("غير مصرح");
+    const supervisor = await requireWritableSupervisor();
 
     const session = await db.session.findUnique({
       where: { id: sessionId },
       select: {
         id: true,
+        academyId: true,
         supervisorId: true,
         startTime: true,
         cancelledBy: true,

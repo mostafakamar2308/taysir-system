@@ -2,11 +2,11 @@
 
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import dayjs from "@/lib/dayjs";
 import { sendSingleMessage } from "./sendMessage";
 import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
+import { requireWritableTutor } from "@/lib/authorization";
 import { markTutorAttended } from "@/lib/tutorAttendance";
 
 export const upsertSessionReport = withResult(
@@ -21,10 +21,7 @@ export const upsertSessionReport = withResult(
       comments?: string | null;
     },
   ) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload || !payload.tutorId) return fail("غير مصرح");
+    const actor = await requireWritableTutor();
 
     const participant = await db.sessionParticipant.findUnique({
       where: { id: participantId },
@@ -34,8 +31,12 @@ export const upsertSessionReport = withResult(
       },
     });
     if (!participant) return fail("المشارك غير موجود");
-    if (participant.session.tutorId !== payload.tutorId)
+    if (
+      participant.session.academyId !== actor.academyId ||
+      participant.session.tutorId !== actor.tutorId
+    ) {
       return fail("غير مصرح");
+    }
 
     // Upsert report linked to this participant
     await db.sessionReport.upsert({

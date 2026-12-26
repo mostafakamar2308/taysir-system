@@ -1,3 +1,5 @@
+import { createHmac, timingSafeEqual } from "crypto";
+
 export const WHATSAPP_WEBHOOK_EVENTS = [
   "QRCODE_UPDATED",
   "CONNECTION_UPDATE",
@@ -126,4 +128,40 @@ export function getWhatsAppStatusUpdate(
     default:
       return {};
   }
+}
+
+
+function getWebhookSigningSecret(): string | null {
+  return (
+    process.env.WHATSAPP_WEBHOOK_SECRET ||
+    process.env.JWT_SECRET ||
+    process.env.ENCRYPTION_KEY ||
+    null
+  );
+}
+
+export function getWhatsAppWebhookToken(academyId: number): string | null {
+  const secret = getWebhookSigningSecret();
+  if (!secret) return null;
+  return createHmac("sha256", secret)
+    .update(`whatsapp-webhook:${academyId}`)
+    .digest("hex");
+}
+
+export function isValidWhatsAppWebhookToken(
+  academyId: number,
+  token: string | null,
+): boolean {
+  const expected = getWhatsAppWebhookToken(academyId);
+  if (!expected || !token) return false;
+  const a = Buffer.from(expected);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function buildWhatsAppWebhookUrl(academyId: number): string | null {
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
+  const token = getWhatsAppWebhookToken(academyId);
+  if (!baseUrl || !token) return null;
+  return `${baseUrl}/api/whatsapp/webhook/${academyId}?secret=${token}`;
 }

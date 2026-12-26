@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import db from "@/lib/prisma";
 import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import dayjs from "@/lib/dayjs";
 import { getSessionStatus } from "@/lib/session";
 import type { StudentGroupSummary } from "@/types/student/groups";
@@ -13,12 +14,23 @@ export default async function StudentGroupsPage({
 }) {
   const { locale } = await params;
   const currentUser = await user();
-  if (!currentUser || !currentUser.studentId) redirect("/login");
+  if (
+    !currentUser ||
+    currentUser.role !== Role.Student ||
+    !currentUser.studentId ||
+    !currentUser.academyId
+  ) {
+    redirect("/login");
+  }
 
   const studentId = currentUser.studentId;
 
   const memberships = await db.groupStudent.findMany({
-    where: { studentId, active: true },
+    where: {
+      studentId,
+      active: true,
+      group: { academyId: currentUser.academyId },
+    },
     include: {
       group: {
         include: {

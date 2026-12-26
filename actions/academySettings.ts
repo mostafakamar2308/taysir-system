@@ -2,12 +2,19 @@
 
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { withResult, fail } from "@/lib/action-result";
-import { Role } from "@/types/user";
 import { getAcademySchedulingSettings } from "@/lib/academySettings";
+import {
+  assertAcademyAccess,
+  assertActorFeature,
+  requireAdmin,
+  requireWritableAdmin,
+} from "@/lib/authorization";
 
 export const getAcademySettings = withResult(async (academyId: number) => {
+  const actor = await requireAdmin();
+  assertAcademyAccess(actor, academyId);
+
   const academy = await db.academy.findUnique({
     where: { id: academyId },
     include: { defaultCurrency: true },
@@ -37,10 +44,9 @@ export const getAcademySettings = withResult(async (academyId: number) => {
 
 export const updateDefaultCurrency = withResult(
   async (academyId: number, newCurrencyId: number) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload) return fail("غير مصرح");
+    const actor = await requireWritableAdmin();
+    assertAcademyAccess(actor, academyId);
+    await assertActorFeature(actor, "multiCurrencySupport");
 
     // Ensure the new currency exists
     const currency = await db.currency.findUnique({
@@ -66,6 +72,8 @@ export const updateDefaultCurrency = withResult(
 
 export const getAcademySchedulingSettingsAction = withResult(
   async (academyId: number) => {
+    const actor = await requireAdmin();
+    assertAcademyAccess(actor, academyId);
     return getAcademySchedulingSettings(academyId);
   },
 );
@@ -78,10 +86,8 @@ export const updateAcademySchedulingSettings = withResult(
       tutorsCanEditSessionTime?: boolean;
     },
   ) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload || payload.role !== Role.SuperAdmin) return fail("غير مصرح");
+    const actor = await requireWritableAdmin();
+    assertAcademyAccess(actor, academyId);
 
     await db.academySettings.upsert({
       where: { academyId },
@@ -107,10 +113,9 @@ export const updateAcademySchedulingSettings = withResult(
 // Update exchange rate for a specific currency (relative to the default)
 export const updateExchangeRate = withResult(
   async (academyId: number, currencyId: number, rate: number) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload) return fail("غير مصرح");
+    const actor = await requireWritableAdmin();
+    assertAcademyAccess(actor, academyId);
+    await assertActorFeature(actor, "multiCurrencySupport");
 
     // Cannot set rate for default currency (it's always 1)
     const academy = await db.academy.findUnique({

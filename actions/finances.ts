@@ -6,13 +6,34 @@ import { PaymentStatus } from "@/types/payment";
 import { SubscriptionStatus } from "@/types/subscription";
 import { StudentStatus } from "@/types/student";
 import { revalidatePath } from "next/cache";
-import { Role } from "@/types/user";
-import { user } from "@/lib/auth";
 import { withResult, fail } from "@/lib/action-result";
 import { loadAcademyStudentFinancialRows } from "@/lib/studentFinancesLoader";
 import { trackFeature } from "@/lib/featureUsage";
+import {
+  assertPlanInAcademy,
+  assertTutorInAcademy,
+  requireAdmin,
+  requireWritableAdmin,
+} from "@/lib/authorization";
+import { assertAcademyFeature } from "@/lib/entitlements";
 
 // ---------- Helpers ----------
+async function requireFinanceAdmin(academyId?: number) {
+  const admin = await requireAdmin();
+  if (academyId !== undefined && admin.academyId !== academyId) {
+    return fail("غير مصرح");
+  }
+  return admin;
+}
+
+async function requireFinanceWritableAdmin(academyId?: number) {
+  const admin = await requireWritableAdmin();
+  if (academyId !== undefined && admin.academyId !== academyId) {
+    return fail("غير مصرح");
+  }
+  return admin;
+}
+
 async function getConversionMap(academyId: number) {
   const [academy, rates] = await Promise.all([
     db.academy.findUnique({
@@ -74,6 +95,7 @@ export const getDashboardAlerts = withResult(
     year: number,
     month: number,
   ) => {
+    await requireFinanceAdmin(academyId);
     const dateRange = getDateRange(period, year, month);
     const { defaultCurrencyId, rateMap } = await getConversionMap(academyId);
     const now = dayjs().toDate();
@@ -186,6 +208,8 @@ export const getDashboardKPIs = withResult(
     year: number,
     month: number,
   ) => {
+    await requireFinanceAdmin(academyId);
+    await assertAcademyFeature(academyId, "financialKpis");
     const dateRange = getDateRange(period, year, month);
     const { defaultCurrencyId, rateMap } = await getConversionMap(academyId);
 
@@ -331,6 +355,8 @@ export const getQuarterlyKPIs = withResult(
     year: number,
     quarter: 1 | 2 | 3 | 4,
   ) => {
+    await requireFinanceAdmin(academyId);
+    await assertAcademyFeature(academyId, "financialKpis");
     // 1. Define quarter boundaries
     const startMonth = (quarter - 1) * 3 + 1; // 1,4,7,10
     const startDate = dayjs.utc(`${year}-${startMonth}-01`).startOf("month");
@@ -519,6 +545,8 @@ export const getRevenueExpensesOverTime = withResult(
     year: number,
     month: number,
   ) => {
+    await requireFinanceAdmin(academyId);
+    await assertAcademyFeature(academyId, "revenueExpenseAnalytics");
     const dateRange = getDateRange(period, year, month);
     const { defaultCurrencyId, rateMap } = await getConversionMap(academyId);
     const granularity = period === "month" ? "day" : "month";
@@ -607,6 +635,8 @@ export const getSubscriptionRetention = withResult(
   async (
     academyId: number,
   ) => {
+    await requireFinanceAdmin(academyId);
+    await assertAcademyFeature(academyId, "retentionMetrics");
     const firstSubs = await db.subscription.findMany({
       where: {
         groupStudent: { group: { academyId } },
@@ -702,6 +732,8 @@ export const getPlanEfficiency = withResult(
     year: number,
     month: number,
   ) => {
+    await requireFinanceAdmin(academyId);
+    await assertAcademyFeature(academyId, "revenueExpenseAnalytics");
     const dateRange = getDateRange(period, year, month);
     const { defaultCurrencyId, rateMap } = await getConversionMap(academyId);
 
@@ -814,6 +846,8 @@ export const getRevenueKPIs = withResult(
     month: number,
     filters?: { studentId?: number; method?: number },
   ) => {
+    await requireFinanceAdmin(academyId);
+    await assertAcademyFeature(academyId, "financialKpis");
     const dateRange = getDateRange(period, year, month);
     const { defaultCurrencyId, rateMap } = await getConversion(academyId);
 
@@ -951,6 +985,7 @@ export const getOverdueRevenue = withResult(
     month: number,
     studentId?: number,
   ) => {
+    await requireFinanceAdmin(academyId);
     const dateRange = getDateRange(period, year, month);
     const { defaultCurrencyId, rateMap } = await getConversion(academyId);
 
@@ -1012,6 +1047,7 @@ export const getRenewalSubscriptions = withResult(
   async (
     academyId: number,
   ) => {
+    await requireFinanceAdmin(academyId);
     const rows = await loadAcademyStudentFinancialRows(academyId);
     const upcoming: RenewalSubscription[] = [];
     const overdue: RenewalSubscription[] = [];
@@ -1077,6 +1113,7 @@ export const getRevenueHistory = withResult(
     studentId?: number,
     method?: number,
   ) => {
+    await requireFinanceAdmin(academyId);
     const dateRange = getDateRange(period, year, month);
     const { defaultCurrencyId, rateMap } = await getConversion(academyId);
 
@@ -1121,6 +1158,14 @@ export const getRevenueHistory = withResult(
 
 // ----- Mutations -----
 export const markRevenueAsPaid = withResult(async (id: number) => {
+  const admin = await requireFinanceWritableAdmin();
+  const revenue = await db.revenue.findUnique({
+    where: { id },
+    select: { academyId: true },
+  });
+  if (!revenue || revenue.academyId !== admin.academyId) {
+    return fail("الإيراد غير موجود");
+  }
   await db.revenue.update({
     where: { id },
     data: { status: PaymentStatus.PAID },
@@ -1138,6 +1183,7 @@ export const createRevenueForSubscription = withResult(
       notes?: string;
     },
   ) => {
+    const admin = await requireFinanceWritableAdmin();
     const sub = await db.subscription.findUnique({
       where: { id: subscriptionId },
       select: {
@@ -1152,6 +1198,9 @@ export const createRevenueForSubscription = withResult(
       },
     });
     if (!sub) return fail("الاشتراك غير موجود");
+    if (sub.groupStudent.group.academyId !== admin.academyId) {
+      return fail("غير مصرح");
+    }
     if (sub.status !== SubscriptionStatus.active)
       return fail("الاشتراك غير نشط");
 
@@ -1187,6 +1236,17 @@ export const updateRevenue = withResult(
       planId?: number;
     },
   ) => {
+    const admin = await requireFinanceWritableAdmin();
+    const existing = await db.revenue.findUnique({
+      where: { id },
+      select: { academyId: true },
+    });
+    if (!existing || existing.academyId !== admin.academyId) {
+      return fail("الإيراد غير موجود");
+    }
+    if (data.planId !== undefined) {
+      await assertPlanInAcademy(data.planId, admin.academyId);
+    }
     await db.revenue.update({
       where: { id },
       data: {
@@ -1219,6 +1279,7 @@ export const getExpensesKPIs = withResult(
     year: number,
     month: number,
   ) => {
+    await requireFinanceAdmin(academyId);
     const dateRange = getDateRange(period, year, month);
     const { defaultCurrencyId, rateMap } = await getConversion(academyId);
 
@@ -1315,6 +1376,7 @@ export const getPendingExpenses = withResult(
     month: number,
     costCenterFilter?: number,
   ) => {
+    await requireFinanceAdmin(academyId);
     const dateRange = getDateRange(period, year, month);
     const { defaultCurrencyId, rateMap } = await getConversion(academyId);
 
@@ -1381,6 +1443,7 @@ export const getExpensesHistory = withResult(
     month: number,
     costCenterFilter?: number,
   ) => {
+    await requireFinanceAdmin(academyId);
     const dateRange = getDateRange(period, year, month);
     const { defaultCurrencyId, rateMap } = await getConversion(academyId);
 
@@ -1427,6 +1490,14 @@ export const getExpensesHistory = withResult(
 );
 
 export const markExpenseAsPaid = withResult(async (id: number) => {
+  const admin = await requireFinanceWritableAdmin();
+  const expense = await db.expense.findUnique({
+    where: { id },
+    select: { academyId: true },
+  });
+  if (!expense || expense.academyId !== admin.academyId) {
+    return fail("المصروف غير موجود");
+  }
   await db.expense.update({
     where: { id },
     data: { status: PaymentStatus.PAID },
@@ -1446,6 +1517,14 @@ export const updateExpense = withResult(
       notes?: string;
     },
   ) => {
+    const admin = await requireFinanceWritableAdmin();
+    const existing = await db.expense.findUnique({
+      where: { id },
+      select: { academyId: true },
+    });
+    if (!existing || existing.academyId !== admin.academyId) {
+      return fail("المصروف غير موجود");
+    }
     await db.expense.update({
       where: { id },
       data: {
@@ -1463,6 +1542,7 @@ export const getSalaryData = withResult(
     month: number,
     tutorId?: number,
   ) => {
+    await requireFinanceAdmin(academyId);
     const { defaultCurrencyId, rateMap } = await getConversion(academyId);
 
     const startOfMonth = new Date(year, month - 1, 1);
@@ -1713,6 +1793,8 @@ export const payTutor = withResult(
     salaryMonth: string,
     currencyId: number,
   ) => {
+    const admin = await requireFinanceWritableAdmin(academyId);
+    await assertTutorInAcademy(tutorId, admin.academyId);
     const costCenter = await db.costCenter.findFirst({
       where: {
         title: "مرتبات المعلمين",
@@ -1737,11 +1819,15 @@ export const payTutor = withResult(
 
 // Optional: get conversion rate for default currency so we know which currency to use when creating expense.
 export const getDefaultCurrencyId = withResult(async (academyId: number) => {
+  await requireFinanceAdmin(academyId);
   const academy = await db.academy.findUnique({
     where: { id: academyId },
     select: { defaultCurrencyId: true },
   });
-  return academy?.defaultCurrencyId || null;
+  if (!academy) {
+    return fail("الأكاديمية غير موجودة");
+  }
+  return academy.defaultCurrencyId || null;
 });
 
 export const createExpense = withResult(
@@ -1761,8 +1847,16 @@ export const createExpense = withResult(
       academyId: number;
     },
   ) => {
+    const admin = await requireFinanceWritableAdmin(data.academyId);
+    if (data.tutorId !== undefined) {
+      await assertTutorInAcademy(data.tutorId, admin.academyId);
+    }
     await db.expense.create({
-      data: { ...data, date: dayjs(data.date).toDate() },
+      data: {
+        ...data,
+        academyId: admin.academyId,
+        date: dayjs(data.date).toDate(),
+      },
     });
   },
 );
@@ -1980,9 +2074,7 @@ async function loadStudentMonthlyFinance(
 
 export const getStudentMonthlyFinance = withResult(
   async (studentId: number, year: number, month: number) => {
-    const currentUser = await user();
-    if (!currentUser?.academyId || currentUser.role !== Role.Admin)
-      return fail("غير مصرح");
+    const currentUser = await requireFinanceAdmin();
 
     const data = await loadStudentMonthlyFinance(
       currentUser.academyId,
@@ -2024,9 +2116,7 @@ export const payStudentMonthly = withResult(
     month: number,
     data: { amount: number; method: number },
   ) => {
-    const currentUser = await user();
-    if (!currentUser?.academyId || currentUser.role !== Role.Admin)
-      return fail("غير مصرح");
+    const currentUser = await requireFinanceWritableAdmin();
     if (!data.amount || data.amount <= 0) return fail("المبلغ غير صحيح");
 
     const fin = await loadStudentMonthlyFinance(

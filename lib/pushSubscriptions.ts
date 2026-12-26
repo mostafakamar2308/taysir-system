@@ -25,8 +25,13 @@ export async function upsertPushSubscription(
   });
 }
 
-export async function deletePushSubscription(endpoint: string) {
-  return db.pushSubscription.deleteMany({ where: { endpoint } });
+export async function deletePushSubscription(
+  endpoint: string,
+  userId?: number,
+) {
+  return db.pushSubscription.deleteMany({
+    where: { endpoint, ...(userId !== undefined ? { userId } : {}) },
+  });
 }
 
 export function isValidPushSubscription(

@@ -2,7 +2,6 @@
 
 import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { user } from "@/lib/auth";
 import { Role } from "@/types/user";
 import { uploadFile } from "@/lib/uploadFile";
 import { unlink } from "fs/promises";
@@ -10,11 +9,16 @@ import { withResult, fail } from "@/lib/action-result";
 import { trackFeature } from "@/lib/featureUsage";
 import { sendSingleMessage } from "./tutor/sendMessage";
 import { sendPushNotification } from "@/lib/notifications";
+import {
+  assertActorFeature,
+  requireWritableAuthenticated,
+} from "@/lib/authorization";
 
 type Reporter = {
   id: number;
   role: number;
-  tutorId?: number;
+  academyId: number | null;
+  tutorId?: number | null;
 };
 
 // Returns the student a tutor/supervisor is allowed to write reports for,
@@ -30,7 +34,10 @@ async function authorizeReporter(
   phone: string | null;
   preferredLanguage: string;
 } | null> {
-  if (acting.role !== Role.Tutor && acting.role !== Role.Supervisor) {
+  if (
+    !acting.academyId ||
+    (acting.role !== Role.Tutor && acting.role !== Role.Supervisor)
+  ) {
     return null;
   }
 
@@ -49,12 +56,14 @@ async function authorizeReporter(
       },
     },
   });
-  if (!student) return null;
+  if (!student || student.academyId !== acting.academyId) return null;
 
   const isSupervisor =
     acting.role === Role.Supervisor &&
-    (await db.supervisor.findFirst({ where: { userId: acting.id } }))?.academyId ===
-      student.academyId;
+    (await db.supervisor.findFirst({
+      where: { userId: acting.id, academyId: acting.academyId },
+      select: { id: true },
+    }))?.id !== undefined;
 
   const isTutor =
     acting.role === Role.Tutor &&
@@ -62,7 +71,10 @@ async function authorizeReporter(
     (await db.groupStudent.findFirst({
       where: {
         studentId,
-        group: { currentTutorId: acting.tutorId },
+        group: {
+          currentTutorId: acting.tutorId,
+          academyId: acting.academyId,
+        },
       },
       select: { id: true },
     }));
@@ -126,8 +138,8 @@ async function getFileError(err: unknown): Promise<string> {
 
 export const createStudentReport = withResult(
   async (studentId: number, formData: FormData) => {
-    const currentUser = await user();
-    if (!currentUser) return fail("غير مصرح");
+    const currentUser = await requireWritableAuthenticated();
+    await assertActorFeature(currentUser, "portalSessionReports");
 
     const student = await authorizeReporter(currentUser, studentId);
     if (!student) return fail("غير مصرح");
@@ -178,8 +190,8 @@ export const createStudentReport = withResult(
 
 export const updateStudentReport = withResult(
   async (reportId: number, formData: FormData) => {
-    const currentUser = await user();
-    if (!currentUser) return fail("غير مصرح");
+    const currentUser = await requireWritableAuthenticated();
+    await assertActorFeature(currentUser, "portalSessionReports");
 
     const report = await db.studentReport.findUnique({
       where: { id: reportId },

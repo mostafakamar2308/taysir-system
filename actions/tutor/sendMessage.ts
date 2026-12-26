@@ -2,14 +2,14 @@
 
 import db from "@/lib/prisma";
 import { whatsappQueue } from "@/lib/queue/whatsappQueue";
-import { user } from "@/lib/auth";
 import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
+import { requireWritableAuthenticated } from "@/lib/authorization";
 
 export const sendSingleMessage = withResult(
   async (phoneNumber: string, message: string) => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId) {
+    const currentUser = await requireWritableAuthenticated();
+    if (!currentUser.academyId) {
       return fail("غير مصرح");
     }
 

@@ -1,5 +1,6 @@
 import db from "@/lib/prisma";
 import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import { redirect, notFound } from "next/navigation";
 import PlanDetailClient from "@/components/dashboard/plans/planDetailViewer";
 import { PaymentStatus } from "@/types/payment";
@@ -11,8 +12,10 @@ export default async function PlanDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const currentUser = await user();
-  if (!currentUser) redirect("/login");
-  const academyId = currentUser.academyId!;
+  if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId) {
+    redirect("/login");
+  }
+  const academyId = currentUser.academyId;
   const planId = parseInt((await params).id);
   if (isNaN(planId)) notFound();
 

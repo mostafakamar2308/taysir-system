@@ -1,5 +1,6 @@
 import db from "@/lib/prisma";
 import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import { redirect } from "next/navigation";
 import dayjs from "@/lib/dayjs";
 import { StudentStatus } from "@/types/student";
@@ -13,8 +14,10 @@ import { getFeatureUsage } from "@/lib/featureUsage";
 
 export default async function DashboardPage() {
   const currentUser = await user();
-  if (!currentUser) redirect("/login");
-  const academyId = currentUser.academyId!;
+  if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId) {
+    redirect("/login");
+  }
+  const academyId = currentUser.academyId;
 
   const now = dayjs.utc();
   const today = now.startOf("day");

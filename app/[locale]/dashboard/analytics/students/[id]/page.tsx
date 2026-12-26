@@ -1,5 +1,7 @@
 import db from "@/lib/prisma";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import StudentAnalyticsClient from "@/components/dashboard/studentAnalytics/viewer";
 import { AttendanceStatus } from "@/types/session";
 import dayjs from "@/lib/dayjs";
@@ -9,6 +11,10 @@ export default async function StudentAnalyticsPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const currentUser = await user();
+  if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId) {
+    redirect("/login");
+  }
   const studentId = parseInt((await params).id);
   if (isNaN(studentId)) notFound();
 
@@ -35,8 +41,8 @@ export default async function StudentAnalyticsPage({
     attendedSessions,
     ...monthlyCounts
   ] = await Promise.all([
-    db.student.findUnique({
-      where: { id: studentId },
+    db.student.findFirst({
+      where: { id: studentId, academyId: currentUser.academyId },
       select: {
         id: true,
         status: true,

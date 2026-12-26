@@ -1,6 +1,7 @@
 import db from "@/lib/prisma";
 import StudentsViewer from "@/components/dashboard/students/viewer";
 import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import { redirect } from "next/navigation";
 import type { DashboardStudent } from "@/types/student";
 import type { SortDir, SortField } from "@/types/lib";
@@ -28,7 +29,13 @@ export default async function StudentsPage({
   }>;
 }) {
   const currentUser = await user();
-  if (!currentUser || !currentUser.academyId) redirect("/login");
+  if (
+    !currentUser ||
+    currentUser.role !== Role.Admin ||
+    !currentUser.academyId
+  ) {
+    redirect("/login");
+  }
   const academyId = currentUser.academyId;
   const params = await searchParams;
 

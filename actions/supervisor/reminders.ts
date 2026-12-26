@@ -4,7 +4,7 @@ import db from "@/lib/prisma";
 import { whatsappQueue } from "@/lib/queue/whatsappQueue";
 import {
   assertSupervisorCanAccessSession,
-  getCurrentSupervisor,
+  requireWritableSupervisor,
 } from "@/lib/supervisor";
 import dayjs from "@/lib/dayjs";
 import { revalidatePath } from "next/cache";
@@ -56,8 +56,7 @@ type ReminderSession = {
 };
 
 async function loadSessionForReminder(sessionId: number) {
-  const supervisor = await getCurrentSupervisor();
-  if (!supervisor) return fail("غير مصرح");
+  const supervisor = await requireWritableSupervisor();
 
   const session = await db.session.findUnique({
     where: { id: sessionId },

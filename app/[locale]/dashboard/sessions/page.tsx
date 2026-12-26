@@ -1,6 +1,7 @@
 import db from "@/lib/prisma";
 import dayjs from "@/lib/dayjs";
 import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import { redirect } from "next/navigation";
 import { getSessionStatus } from "@/lib/session";
 import type { AdminSession, AdminSessionParticipant } from "@/types/session";
@@ -14,7 +15,13 @@ export default async function SessionsPage({
   searchParams: Promise<{ week?: string }>;
 }) {
   const currentUser = await user();
-  if (!currentUser?.academyId) redirect("/login");
+  if (
+    !currentUser ||
+    currentUser.role !== Role.Admin ||
+    !currentUser.academyId
+  ) {
+    redirect("/login");
+  }
   const academyId = currentUser.academyId;
 
   const { week } = await searchParams;

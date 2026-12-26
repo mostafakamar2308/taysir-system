@@ -3,10 +3,11 @@ import db from "@/lib/prisma";
 import { logoutInstance, deleteInstance } from "@/lib/evolution-api";
 import { decrypt } from "@/lib/encryption";
 import { Role } from "@/types/user";
-import { user } from "@/lib/auth";
+import { getCurrentActor } from "@/lib/authorization";
+import { getAcademySubscriptionState, getReadOnlyMessage } from "@/lib/entitlements";
 
 export async function POST() {
-  const currentUser = await user();
+  const currentUser = await getCurrentActor();
   if (
     !currentUser ||
     currentUser.role !== Role.Admin ||
@@ -15,12 +16,20 @@ export async function POST() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const subscription = await getAcademySubscriptionState(currentUser.academyId);
+  if (!subscription.isWritable) {
+    return NextResponse.json(
+      { error: getReadOnlyMessage(subscription.state) ?? "Read only" },
+      { status: 403 },
+    );
+  }
+
   const admin = await db.admin.findUnique({
     where: { userId: currentUser.id },
     include: { academy: true },
   });
 
-  if (!admin?.academy) {
+  if (!admin?.academy || admin.academyId !== currentUser.academyId) {
     return NextResponse.json({ error: "Academy not found" }, { status: 400 });
   }
 

@@ -5,8 +5,18 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import { Role } from "@/types/user";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { withResult, fail } from "@/lib/action-result";
+import {
+  assertSupervisorInAcademy,
+  assertActorFeature,
+  requireWritableAdmin,
+} from "@/lib/authorization";
+
+async function requireSupervisorAdmin() {
+  const actor = await requireWritableAdmin();
+  await assertActorFeature(actor, "supervisorManagement");
+  return actor;
+}
 
 const supervisorSchema = z.object({
   name: z.string().min(1, "الاسم مطلوب"),
@@ -20,10 +30,7 @@ const createSupervisorSchema = supervisorSchema.extend({
 });
 
 export const createSupervisor = withResult(async (formData: FormData) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload || !payload.academyId) return fail("غير مصرح");
+  const payload = await requireSupervisorAdmin();
 
   const rawData = {
     name: formData.get("name"),
@@ -69,10 +76,8 @@ export const createSupervisor = withResult(async (formData: FormData) => {
 
 export const updateSupervisor = withResult(
   async (id: number, formData: FormData) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload || !payload.academyId) return fail("غير مصرح");
+    const payload = await requireSupervisorAdmin();
+    await assertSupervisorInAcademy(id, payload.academyId);
 
     const rawData = {
       name: formData.get("name"),
@@ -113,10 +118,8 @@ export const updateSupervisor = withResult(
 );
 
 export const toggleSupervisorActive = withResult(async (id: number) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload || !payload.academyId) return fail("غير مصرح");
+  const payload = await requireSupervisorAdmin();
+  await assertSupervisorInAcademy(id, payload.academyId);
 
   const supervisor = await db.supervisor.findUnique({
     where: { id },
@@ -135,10 +138,8 @@ export const toggleSupervisorActive = withResult(async (id: number) => {
 
 export const assignTutors = withResult(
   async (supervisorId: number, tutorIds: number[]) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload || !payload.academyId) return fail("غير مصرح");
+    const payload = await requireSupervisorAdmin();
+    await assertSupervisorInAcademy(supervisorId, payload.academyId);
 
     const supervisor = await db.supervisor.findUnique({
       where: { id: supervisorId },
@@ -148,6 +149,15 @@ export const assignTutors = withResult(
     if (supervisor.academyId !== payload.academyId) return fail("غير مصرح");
 
     const tutorIdsSet = new Set(tutorIds);
+    if (tutorIdsSet.size > 0) {
+      const tutors = await db.tutor.findMany({
+        where: { id: { in: Array.from(tutorIdsSet) }, academyId: payload.academyId },
+        select: { id: true },
+      });
+      if (tutors.length !== tutorIdsSet.size) {
+        return fail("أحد المعلمين غير موجود");
+      }
+    }
 
     await db.$transaction(async (tx) => {
       await tx.tutor.updateMany({

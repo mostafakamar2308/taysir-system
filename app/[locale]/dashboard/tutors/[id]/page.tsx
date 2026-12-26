@@ -1,5 +1,6 @@
 import db from "@/lib/prisma";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { Role } from "@/types/user";
 import TutorProfileClient from "@/components/dashboard/tutorProfile/viewer";
 import dayjs from "@/lib/dayjs";
 import { AttendanceStatus } from "@/types/session";
@@ -18,7 +19,9 @@ export default async function TutorProfilePage({
   params: Promise<{ id: string }>;
 }) {
   const currentUser = await user();
-  if (!currentUser || !currentUser.academyId) notFound();
+  if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId) {
+    redirect("/login");
+  }
   const academyId = currentUser.academyId;
 
   const id = parseInt((await params).id);
@@ -27,8 +30,8 @@ export default async function TutorProfilePage({
   const startOfMonth = dayjs.utc().startOf("month").toDate();
   const endOfMonth = dayjs.utc().endOf("month").toDate();
 
-  const tutor = await db.tutor.findUnique({
-    where: { id },
+  const tutor = await db.tutor.findFirst({
+    where: { id, academyId },
     include: {
       user: true,
       specialities: true,

@@ -3,13 +3,15 @@ import { NextRequest } from "next/server";
 import db from "@/lib/prisma";
 import { POST } from "@/app/api/whatsapp/webhook/[academyId]/route";
 import { setEvolutionWebhook } from "@/lib/evolution-api";
+import { getWhatsAppWebhookToken } from "@/lib/whatsapp-webhook";
 import { cleanupWorld, seed } from "./helpers/seed";
 import type { TestWorld } from "./helpers/seed";
 
 async function postWebhook(academyId: number, payload: unknown) {
+  const secret = getWhatsAppWebhookToken(academyId);
   return POST(
     new NextRequest(
-      `http://localhost/api/whatsapp/webhook/${academyId}`,
+      `http://localhost/api/whatsapp/webhook/${academyId}?secret=${secret}`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -69,6 +71,21 @@ describe("Evolution WhatsApp webhook", () => {
       data: { keyId: "wa-message-1", status },
     };
   }
+
+  it("rejects webhook calls without a valid academy secret", async () => {
+    const response = await POST(
+      new NextRequest(
+        `http://localhost/api/whatsapp/webhook/${w.academyId}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(updatePayload("READ")),
+        },
+      ),
+      { params: Promise.resolve({ academyId: String(w.academyId) }) },
+    );
+    expect(response.status).toBe(401);
+  });
 
   it("persists delivered and read statuses using Evolution keyId payloads", async () => {
     await createMessage();

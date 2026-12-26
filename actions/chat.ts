@@ -1,5 +1,4 @@
 "use server";
-import { user } from "@/lib/auth";
 import db from "@/lib/prisma";
 import { Role } from "@/types/user";
 import { withResult, fail } from "@/lib/action-result";
@@ -19,20 +18,28 @@ import {
 } from "@/lib/chat";
 import type { ChatAccount, ChatRoomView } from "@/types/chat";
 import { z } from "zod";
+import {
+  assertActorFeature,
+  requireAuthenticated,
+  requireWritableAuthenticated,
+} from "@/lib/authorization";
 
 export const getChatMessages = withResult(async (roomId: number) => {
-  const currentUser = await user();
-  if (!currentUser) return fail("غير مصرح");
+  const actor = await requireAuthenticated();
+  await assertActorFeature(actor, "internalDirectChat");
 
   const room = await db.chatRoom.findUnique({
     where: { id: roomId },
   });
   if (!room) return fail("غرفة المحادثة غير موجودة");
+  if (!actor.academyId || room.academyId !== actor.academyId) {
+    return fail("غير مصرح");
+  }
 
   const isParticipant =
-    room.participant1Id === currentUser.id ||
-    room.participant2Id === currentUser.id ||
-    (await isAcademyStaff(room.academyId, currentUser.id));
+    room.participant1Id === actor.id ||
+    room.participant2Id === actor.id ||
+    (await isAcademyStaff(room.academyId, actor.id));
   if (!isParticipant) return fail("غير مصرح");
 
   return await db.chatMessage.findMany({
@@ -47,18 +54,21 @@ export const getChatMessages = withResult(async (roomId: number) => {
 });
 
 export const getGroupChatMessages = withResult(async (roomId: number) => {
-  const currentUser = await user();
-  if (!currentUser) return fail("غير مصرح");
+  const actor = await requireAuthenticated();
+  await assertActorFeature(actor, "groupChat");
 
   const room = await db.groupChatRoom.findUnique({
     where: { id: roomId },
   });
   if (!room) return fail("غرفة المحادثة غير موجودة");
+  if (!actor.academyId || room.academyId !== actor.academyId) {
+    return fail("غير مصرح");
+  }
 
   const membership = await db.groupChatMember.findFirst({
-    where: { roomId, userId: currentUser.id, active: true },
+    where: { roomId, userId: actor.id, active: true },
   });
-  const staff = await isAcademyStaff(room.academyId, currentUser.id);
+  const staff = await isAcademyStaff(room.academyId, actor.id);
   if (!membership && !staff) return fail("غير مصرح");
 
   return await db.groupChatMessage.findMany({
@@ -73,7 +83,14 @@ export const getGroupChatMessages = withResult(async (roomId: number) => {
 });
 
 export const getChatsForUser = withResult(
-  async (userId: number, role: number) => {
+  async (_userId?: number, _role?: number) => {
+    void _userId;
+    void _role;
+    const actor = await requireAuthenticated();
+    await assertActorFeature(actor, "internalDirectChat");
+    const userId = actor.id;
+    const role = actor.role;
+
     if (role === Role.Student) {
       const student = await db.student.findUnique({
         where: { userId },
@@ -150,7 +167,7 @@ export const getChatsForUser = withResult(
     }
 
     if (role === Role.Admin || role === Role.Supervisor) {
-      const academyId = await getStaffAcademyId(userId, role);
+      const academyId = actor.academyId;
       if (!academyId) return [];
 
       const directChats = await db.chatRoom.findMany({
@@ -173,14 +190,15 @@ export const getChatsForUser = withResult(
 const searchQuerySchema = z.string().trim().max(100).optional().default("");
 
 export const searchChatAccounts = withResult(async (query: string) => {
-  const currentUser = await user();
-  if (!currentUser) return fail("غير مصرح");
-
+  const currentUser = await requireAuthenticated();
+  await assertActorFeature(currentUser, "internalDirectChat");
   const academyId = await getStaffAcademyId(
     currentUser.id,
     currentUser.role,
   );
-  if (!academyId) return fail("غير مصرح");
+  if (!academyId || academyId !== currentUser.academyId) {
+    return fail("غير مصرح");
+  }
 
   const parsedQuery = searchQuerySchema.safeParse(query);
   const q = parsedQuery.success ? parsedQuery.data : "";
@@ -259,14 +277,14 @@ const createChatRoomSchema = z.object({
 
 export const createChatRoom = withResult(
   async (input: { userIds: number[]; title?: string | null }) => {
-    const currentUser = await user();
-    if (!currentUser) return fail("غير مصرح");
-
+    const currentUser = await requireWritableAuthenticated();
     const academyId = await getStaffAcademyId(
       currentUser.id,
       currentUser.role,
     );
-    if (!academyId) return fail("غير مصرح");
+    if (!academyId || academyId !== currentUser.academyId) {
+      return fail("غير مصرح");
+    }
 
     const parsed = createChatRoomSchema.safeParse(input);
     if (!parsed.success) {
@@ -279,6 +297,10 @@ export const createChatRoom = withResult(
     if (selectedIds.length === 0) {
       return fail("اختر حساباً واحداً على الأقل");
     }
+    await assertActorFeature(
+      currentUser,
+      selectedIds.length === 1 ? "internalDirectChat" : "groupChat",
+    );
 
     const accounts = await db.user.findMany({
       where: {

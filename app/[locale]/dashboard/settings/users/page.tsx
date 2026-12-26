@@ -1,23 +1,25 @@
 import db from "@/lib/prisma";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
+import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import { redirect } from "next/navigation";
 import UserManagementClient from "@/components/dashboard/settings/user/viewer";
 
 export default async function UserManagementPage() {
-  const token = await getTokenFromCookie();
-  if (!token) redirect("/login");
-  const payload = verifyToken(token);
-  if (!payload) redirect("/login");
-  if (payload.role !== 1) redirect("/ar/dashboard"); // Only academy admin can access
+  const currentUser = await user();
+  if (!currentUser) redirect("/login");
+  if (currentUser.role !== Role.Admin || !currentUser.academyId) {
+    redirect("/ar/dashboard");
+  }
+  const academyId = currentUser.academyId;
 
   // Fetch all users in this academy (Supervisors and Tutors)
   const [supervisors, tutors] = await Promise.all([
     db.supervisor.findMany({
-      where: { academyId: payload.academyId },
+      where: { academyId },
       include: { user: true },
     }),
     db.tutor.findMany({
-      where: { academyId: payload.academyId },
+      where: { academyId },
       include: { user: true },
     }),
   ]);
@@ -48,6 +50,6 @@ export default async function UserManagementPage() {
   ];
 
   return (
-    <UserManagementClient initialUsers={users} academyId={payload.academyId!} />
+    <UserManagementClient initialUsers={users} academyId={academyId} />
   );
 }

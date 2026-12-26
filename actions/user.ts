@@ -4,8 +4,8 @@ import db from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import bcrypt from "bcrypt";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { withResult, fail } from "@/lib/action-result";
+import { requireAuthenticated } from "@/lib/authorization";
 
 const profileSchema = z.object({
   name: z.string().min(1, "الاسم مطلوب"),
@@ -22,10 +22,7 @@ const passwordSchema = z.object({
 });
 
 export const updateProfile = withResult(async (formData: FormData) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload) return fail("غير مصرح");
+  const actor = await requireAuthenticated();
 
   const name = formData.get("name") as string;
   const phone = (formData.get("phone") as string) || null;
@@ -43,7 +40,7 @@ export const updateProfile = withResult(async (formData: FormData) => {
   }
 
   await db.user.update({
-    where: { id: payload.id },
+    where: { id: actor.id },
     data: validated.data,
   });
 
@@ -52,10 +49,7 @@ export const updateProfile = withResult(async (formData: FormData) => {
 });
 
 export const changePassword = withResult(async (formData: FormData) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload) return fail("غير مصرح");
+  const actor = await requireAuthenticated();
 
   const currentPassword = formData.get("currentPassword") as string;
   const newPassword = formData.get("newPassword") as string;
@@ -66,7 +60,7 @@ export const changePassword = withResult(async (formData: FormData) => {
   }
 
   const user = await db.user.findUnique({
-    where: { id: payload.id },
+    where: { id: actor.id },
   });
   if (!user) return fail("المستخدم غير موجود");
 
@@ -76,7 +70,7 @@ export const changePassword = withResult(async (formData: FormData) => {
   const hashedPassword = await bcrypt.hash(validated.data.newPassword, 10);
 
   await db.user.update({
-    where: { id: payload.id },
+    where: { id: actor.id },
     data: { password: hashedPassword },
   });
 

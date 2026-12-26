@@ -30,8 +30,8 @@ export default async function StudentProfilePage({
   if (isNaN(id)) notFound();
 
   const [student, tutors, summaryRes, reports] = await Promise.all([
-    db.student.findUnique({
-      where: { id },
+    db.student.findFirst({
+      where: { id, academyId: currentUser.academyId! },
       include: {
         user: true,
         currency: true,

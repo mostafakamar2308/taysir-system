@@ -1,5 +1,6 @@
 import db from "@/lib/prisma";
 import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import { redirect } from "next/navigation";
 import dayjs from "@/lib/dayjs";
 import SessionsManagementClient from "@/components/dashboard/sessionManagement/viewer";
@@ -7,8 +8,10 @@ import { AttendanceStatus } from "@/types/session";
 
 export default async function SessionsManagementPage() {
   const currentUser = await user();
-  if (!currentUser) redirect("/login");
-  const academyId = currentUser.academyId!;
+  if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId) {
+    redirect("/login");
+  }
+  const academyId = currentUser.academyId;
 
   const now = dayjs.utc();
   const todayStart = now.startOf("day").toDate();

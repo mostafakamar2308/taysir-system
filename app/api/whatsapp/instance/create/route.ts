@@ -1,21 +1,34 @@
 import { NextResponse } from "next/server";
 import db from "@/lib/prisma";
 import { createEvolutionInstance } from "@/lib/evolution-api";
-import { WHATSAPP_WEBHOOK_EVENTS } from "@/lib/whatsapp-webhook";
+import {
+  buildWhatsAppWebhookUrl,
+  WHATSAPP_WEBHOOK_EVENTS,
+} from "@/lib/whatsapp-webhook";
 import { encrypt } from "@/lib/encryption";
-import { user } from "@/lib/auth";
+import { getCurrentActor } from "@/lib/authorization";
+import { getAcademySubscriptionState, getReadOnlyMessage } from "@/lib/entitlements";
 import { Role } from "@/types/user";
 
 export async function POST() {
-  const currentUser = await user();
-  if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId)
-    throw new Error("BRUH you are not a user");
+  const currentUser = await getCurrentActor();
+  if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+  const subscription = await getAcademySubscriptionState(currentUser.academyId);
+  if (!subscription.isWritable) {
+    return NextResponse.json(
+      { error: getReadOnlyMessage(subscription.state) ?? "Read only" },
+      { status: 403 },
+    );
+  }
+
   const admin = await db.admin.findUnique({
     where: { userId: currentUser.id },
     include: { academy: true },
   });
 
-  if (!admin?.academy) {
+  if (!admin?.academy || admin.academyId !== currentUser.academyId) {
     return NextResponse.json({ error: "Academy not found" }, { status: 400 });
   }
 
@@ -29,7 +42,13 @@ export async function POST() {
   }
 
   const instanceName = `academy_${academy.id}_${Date.now()}`;
-  const webhookUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/whatsapp/webhook/${academy.id}`;
+  const webhookUrl = buildWhatsAppWebhookUrl(academy.id);
+  if (!webhookUrl) {
+    return NextResponse.json(
+      { error: "Webhook base URL is not configured" },
+      { status: 500 },
+    );
+  }
 
   try {
     const result = await createEvolutionInstance({
