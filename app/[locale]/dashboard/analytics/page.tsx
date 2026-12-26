@@ -6,15 +6,43 @@ import { PaymentStatus } from "@/types/payment";
 import dayjs from "@/lib/dayjs";
 import { user } from "@/lib/auth";
 import { Role } from "@/types/user";
+import { getAcademyEntitlements } from "@/lib/entitlements";
+import {
+  buildRateMap,
+  computeTutorCompletionRate,
+  sumCurrencyTotalsInDefaultCurrency,
+} from "@/lib/analyticsMetrics";
 
 export default async function AnalyticsPage() {
   const currentUser = await user();
   if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId)
     redirect("/login");
   const { academyId } = currentUser;
+  const entitlements = await getAcademyEntitlements(academyId);
+  if (
+    !entitlements.features.has("revenueExpenseAnalytics") ||
+    !entitlements.features.has("tutorPerformanceMetrics")
+  ) {
+    return (
+      <div className="p-6 text-center text-muted-foreground">
+        التحليلات المتقدمة متاحة في باقة Complete أو Enterprise. قم بالترقية
+        لاستخدام هذه الميزة.
+      </div>
+    );
+  }
 
   const now = dayjs();
   const nowDate = now.toDate();
+
+  const [academy, currencyRates] = await Promise.all([
+    db.academy.findUnique({
+      where: { id: academyId },
+      select: { defaultCurrencyId: true },
+    }),
+    db.academyCurrencyRate.findMany({ where: { academyId } }),
+  ]);
+  const defaultCurrencyId = academy?.defaultCurrencyId ?? null;
+  const rateMap = buildRateMap(currencyRates);
 
   const last6Months = Array.from({ length: 6 }, (_, i) => {
     const d = new Date();
@@ -43,8 +71,9 @@ export default async function AnalyticsPage() {
         const end = new Date(start);
         end.setMonth(end.getMonth() + 1);
 
-        const [revenueResult, expenseResult] = await Promise.all([
-          db.revenue.aggregate({
+        const [revenueRows, expenseRows] = await Promise.all([
+          db.revenue.groupBy({
+            by: ["currencyId"],
             where: {
               academyId,
               student: { academyId },
@@ -53,7 +82,8 @@ export default async function AnalyticsPage() {
             },
             _sum: { amount: true },
           }),
-          db.expense.aggregate({
+          db.expense.groupBy({
+            by: ["currencyId"],
             where: {
               academyId,
               date: { gte: start, lt: end },
@@ -63,10 +93,21 @@ export default async function AnalyticsPage() {
           }),
         ]);
 
+        const revenue = sumCurrencyTotalsInDefaultCurrency(
+          revenueRows,
+          defaultCurrencyId,
+          rateMap,
+        );
+        const expenses = sumCurrencyTotalsInDefaultCurrency(
+          expenseRows,
+          defaultCurrencyId,
+          rateMap,
+        );
+
         return {
           month: label,
-          revenue: revenueResult._sum.amount || 0,
-          expenses: expenseResult._sum.amount || 0,
+          revenue,
+          expenses,
         };
       }),
     ),
@@ -83,17 +124,29 @@ export default async function AnalyticsPage() {
   const tutorIds = tutors.map((tutor) => tutor.id);
   const studentIds = students.map((student) => student.id);
 
-  const [tutorSessionCounts, studentParticipantTotals, studentAttendedTotals] =
-    await Promise.all([
-      db.session.groupBy({
-        by: ["tutorId"],
-        where: {
-          tutorId: { in: tutorIds },
-          cancelledBy: null,
-          startTime: { lte: nowDate },
-        },
-        _count: { _all: true },
-      }),
+  const [
+    tutorScheduledCounts,
+    tutorCompletedCounts,
+    studentParticipantTotals,
+    studentAttendedTotals,
+  ] = await Promise.all([
+    db.session.groupBy({
+      by: ["tutorId"],
+      where: {
+        tutorId: { in: tutorIds },
+        cancelledBy: null,
+      },
+      _count: { _all: true },
+    }),
+    db.session.groupBy({
+      by: ["tutorId"],
+      where: {
+        tutorId: { in: tutorIds },
+        cancelledBy: null,
+        startTime: { lte: nowDate },
+      },
+      _count: { _all: true },
+    }),
       db.sessionParticipant.groupBy({
         by: ["studentId"],
         where: {
@@ -121,8 +174,11 @@ export default async function AnalyticsPage() {
       }),
     ]);
 
-  const sessionCountByTutor = new Map(
-    tutorSessionCounts.map((row) => [row.tutorId, row._count._all]),
+  const scheduledCountByTutor = new Map(
+    tutorScheduledCounts.map((row) => [row.tutorId, row._count._all]),
+  );
+  const completedCountByTutor = new Map(
+    tutorCompletedCounts.map((row) => [row.tutorId, row._count._all]),
   );
   const totalByStudent = new Map(
     studentParticipantTotals.map((row) => [row.studentId, row._count._all]),
@@ -131,12 +187,19 @@ export default async function AnalyticsPage() {
     studentAttendedTotals.map((row) => [row.studentId, row._count._all]),
   );
 
+  // Completion rate = elapsed (started) non-cancelled sessions divided by all
+  // scheduled non-cancelled sessions for the tutor.
   const tutorCompletion = tutors.map((tutor) => {
-    const totalSessions = sessionCountByTutor.get(tutor.id) ?? 0;
+    const totalSessions = scheduledCountByTutor.get(tutor.id) ?? 0;
+    const completedSessions = completedCountByTutor.get(tutor.id) ?? 0;
+    const completionRate = computeTutorCompletionRate(
+      totalSessions,
+      completedSessions,
+    );
     return {
       tutorId: tutor.id,
       tutorName: tutor.user.name ?? "",
-      completionRate: totalSessions > 0 ? 100 : 0,
+      completionRate,
       totalSessions,
     };
   });

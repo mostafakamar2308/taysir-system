@@ -119,6 +119,7 @@ export interface StudentDashboardProps {
     nextGoals: string | null;
   }[];
   activeSubscription: ActiveSubscription | null;
+  activeSubscriptions: ActiveSubscription[];
   defaultCurrency: { code: string; symbol: string; name: string };
   pendingAssignmentsCount: number;
   lastAssignment: {

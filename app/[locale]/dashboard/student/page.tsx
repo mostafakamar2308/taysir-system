@@ -1,21 +1,33 @@
 import { notFound, redirect } from "next/navigation";
 import db from "@/lib/prisma";
 import { user } from "@/lib/auth";
+import { Role } from "@/types/user";
 import { StudentDashboardClient } from "@/components/dashboard/student/viewer";
 import dayjs from "@/lib/dayjs";
 import { SubscriptionStatus } from "@/types/subscription";
+import {
+  mapPortalSubscriptionData,
+  selectActivePortalSubscriptions,
+} from "@/lib/studentPortal";
 import { computeHomeworkData } from "@/lib/homework";
 import { getStudentReportItems } from "@/lib/studentReports";
 import type { NextSession } from "@/types/student/types";
 
 export default async function StudentDashboardPage() {
   const currentUser = await user();
-  if (!currentUser || !currentUser.studentId) redirect("/login");
+  if (
+    !currentUser ||
+    currentUser.role !== Role.Student ||
+    !currentUser.studentId ||
+    !currentUser.academyId
+  ) {
+    redirect("/login");
+  }
 
   const studentId = currentUser.studentId;
 
-  const student = await db.student.findUnique({
-    where: { id: studentId },
+  const student = await db.student.findFirst({
+    where: { id: studentId, academyId: currentUser.academyId },
     include: {
       user: {
         select: {
@@ -129,22 +141,29 @@ export default async function StudentDashboardPage() {
     (p) => p.session.startTime > now,
   ).length;
 
-  const activeMembership = student.groupMemberships[0];
-  const activeSubscription = activeMembership?.subscriptions[0] ?? null;
+  const activeSubscriptions = selectActivePortalSubscriptions(
+    student.groupMemberships,
+  );
+  const activeSubscription = activeSubscriptions[0] ?? null;
   const currentPlan = activeSubscription?.plan ?? null;
 
   // Renewal date = the earliest upcoming billing date across all active
   // memberships' active subscriptions (nextBillingDate ?? endDate), matching
   // how the rest of the app derives the billing date.
   const renewalDate =
-    student.groupMemberships
-      .flatMap((m) => m.subscriptions)
+    activeSubscriptions
       .map((sub) => sub.nextBillingDate ?? sub.endDate)
       .filter((d): d is Date => Boolean(d))
       .sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
 
+  // Find the primary group (first active group with a current tutor) for display
+  const primaryGroup = student.groupMemberships.find((m) => m.group.currentTutorId) ?? student.groupMemberships[0];
+  const primaryTutor = primaryGroup?.group.currentTutor?.user ?? null;
+
   const { pendingAssignments, lastAssignmentData, sessionsWithAssignment } =
     computeHomeworkData(student.sessionParticipants);
+
+  const subscriptionData = mapPortalSubscriptionData(activeSubscriptions);
 
   // Build props for client
   const props = {
@@ -153,7 +172,7 @@ export default async function StudentDashboardPage() {
       name: student.user.name ?? "طالب",
       timezone: student.user.timezone,
       imageUrl: student.user.imageUrl,
-      tutorName: activeMembership?.group.currentTutor.user.name ?? null,
+      tutorName: primaryTutor?.name ?? null,
       plan: currentPlan
         ? {
             title: currentPlan.title,
@@ -208,26 +227,8 @@ export default async function StudentDashboardPage() {
         weaknesses: p.report!.weaknesses,
         nextGoals: p.report!.nextGoals,
       })),
-    activeSubscription: activeSubscription
-      ? {
-          id: activeSubscription.id,
-          planTitle: activeSubscription.plan?.title ?? "—",
-          planSessionsPerWeek: activeSubscription.plan?.sessionCount ?? 0,
-          planPrice: activeSubscription.price,
-          planCurrency: activeSubscription.currency.code,
-          startDate: activeSubscription.startDate.toISOString(),
-          endDate: activeSubscription.endDate?.toISOString() ?? null,
-          nextBillingDate:
-            activeSubscription.nextBillingDate?.toISOString() ?? null,
-          payments: activeSubscription.payments.map((p) => ({
-            amount: p.amount,
-            currency: p.currency.code,
-            status: p.status,
-            date: p.dueDate.toISOString(),
-            method: p.method,
-          })),
-        }
-      : null,
+    activeSubscription: subscriptionData[0] ?? null,
+    activeSubscriptions: subscriptionData,
     defaultCurrency: student.academy.defaultCurrency ?? {
       code: "EGP",
       symbol: "L.E",

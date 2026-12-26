@@ -5,6 +5,7 @@ export enum TargetType {
   Tutor,
   Student,
   Session,
+  Academy,
 }
 
 export enum HistoryActionType {
@@ -19,6 +20,10 @@ export enum HistoryActionType {
   StudentNearEndSubscriptionReminder,
   StudentTutorChange,
   StudentPlanChange,
+  AcademyTrialStarted,
+  AcademyTrialConvertedToPaid,
+  AcademyPlanChanged,
+  AcademyLimitsChanged,
 }
 
 export type HistoryChange =

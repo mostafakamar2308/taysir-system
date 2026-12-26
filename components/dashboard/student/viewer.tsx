@@ -49,11 +49,22 @@ export function StudentDashboardClient(props: StudentDashboardProps) {
     sessions,
     reports,
     activeSubscription,
+    activeSubscriptions,
     lastAssignment,
     pendingAssignmentsCount,
     studentReports,
   } = props;
   const router = useRouter();
+
+  const subscriptionList =
+    activeSubscriptions.length > 0
+      ? activeSubscriptions
+      : activeSubscription
+        ? [activeSubscription]
+        : [];
+  const allPayments = subscriptionList.flatMap((sub) =>
+    sub.payments.map((p) => ({ ...p, planTitle: sub.planTitle })),
+  );
 
   const bannerSessions = useMemo(
     () =>
@@ -502,87 +513,82 @@ export function StudentDashboardClient(props: StudentDashboardProps) {
           </TabsContent>
 
           <TabsContent value="billing">
-            {activeSubscription ? (
+            {subscriptionList.length > 0 ? (
               <div className="space-y-4">
-                {/* Current Subscription Card */}
-                <Card className="bg-linear-to-br from-card to-primary/5 border shadow-sm">
-                  <CardContent className="p-5">
-                    <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                      <CreditCard className="h-5 w-5 text-primary" />
-                      {t("billing.currentSubscription")}
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                      <div className="flex items-center gap-2">
-                        <BookOpen className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-muted-foreground">
-                          {t("billing.plan")}:
-                        </span>
-                        <span className="font-medium">
-                          {activeSubscription.planTitle}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Repeat className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-muted-foreground">
-                          {t("billing.weekly")}:
-                        </span>
-                        <span className="font-medium">
-                          {activeSubscription.planSessionsPerWeek}{" "}
-                          {t("billing.sessions")}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <DollarSign className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-muted-foreground">
-                          {t("billing.price")}:
-                        </span>
-                        <span className="font-semibold text-primary">
-                          {activeSubscription.planPrice}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {activeSubscription.planCurrency}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Calendar className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-muted-foreground">
-                          {t("billing.startDate")}:
-                        </span>
-                        <span className="font-medium">
-                          {dayjs(activeSubscription.startDate).format(
-                            "DD/MM/YYYY",
-                          )}
-                        </span>
-                      </div>
-                      {activeSubscription.endDate && (
+                {subscriptionList.map((sub) => (
+                  <Card
+                    key={sub.id}
+                    className="bg-linear-to-br from-card to-primary/5 border shadow-sm"
+                  >
+                    <CardContent className="p-5">
+                      <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                        <CreditCard className="h-5 w-5 text-primary" />
+                        {t("billing.currentSubscription")}
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                         <div className="flex items-center gap-2">
-                          <Calendar className="h-4 w-4 text-muted-foreground" />
+                          <BookOpen className="h-4 w-4 text-muted-foreground" />
                           <span className="text-muted-foreground">
-                            {t("billing.endDate")}:
+                            {t("billing.plan")}:
                           </span>
-                          <span className="font-medium">
-                            {dayjs(activeSubscription.endDate).format(
-                              "DD/MM/YYYY",
-                            )}
-                          </span>
+                          <span className="font-medium">{sub.planTitle}</span>
                         </div>
-                      )}
-                      {activeSubscription.nextBillingDate && (
                         <div className="flex items-center gap-2">
                           <Repeat className="h-4 w-4 text-muted-foreground" />
                           <span className="text-muted-foreground">
-                            {t("billing.renewalDate")}:
+                            {t("billing.weekly")}:
                           </span>
-                          <span className="font-medium text-primary">
-                            {dayjs(activeSubscription.nextBillingDate).format(
-                              "DD/MM/YYYY",
-                            )}
+                          <span className="font-medium">
+                            {sub.planSessionsPerWeek} {t("billing.sessions")}
                           </span>
                         </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
+                        <div className="flex items-center gap-2">
+                          <DollarSign className="h-4 w-4 text-muted-foreground" />
+                          <span className="text-muted-foreground">
+                            {t("billing.price")}:
+                          </span>
+                          <span className="font-semibold text-primary">
+                            {sub.planPrice}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {sub.planCurrency}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Calendar className="h-4 w-4 text-muted-foreground" />
+                          <span className="text-muted-foreground">
+                            {t("billing.startDate")}:
+                          </span>
+                          <span className="font-medium">
+                            {dayjs(sub.startDate).format("DD/MM/YYYY")}
+                          </span>
+                        </div>
+                        {sub.endDate && (
+                          <div className="flex items-center gap-2">
+                            <Calendar className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">
+                              {t("billing.endDate")}:
+                            </span>
+                            <span className="font-medium">
+                              {dayjs(sub.endDate).format("DD/MM/YYYY")}
+                            </span>
+                          </div>
+                        )}
+                        {sub.nextBillingDate && (
+                          <div className="flex items-center gap-2">
+                            <Repeat className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">
+                              {t("billing.renewalDate")}:
+                            </span>
+                            <span className="font-medium text-primary">
+                              {dayjs(sub.nextBillingDate).format("DD/MM/YYYY")}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
 
                 {/* Payment History */}
                 <Card className="border shadow-sm">
@@ -591,7 +597,7 @@ export function StudentDashboardClient(props: StudentDashboardProps) {
                       <FileText className="h-5 w-5 text-primary" />
                       {t("billing.paymentHistory")}
                     </h3>
-                    {activeSubscription.payments.length === 0 ? (
+                    {allPayments.length === 0 ? (
                       <p className="text-muted-foreground text-sm text-center py-6">
                         {t("billing.noPayments")}
                       </p>
@@ -604,6 +610,9 @@ export function StudentDashboardClient(props: StudentDashboardProps) {
                           <TableHeader>
                             <TableRow className="bg-linear-to-l from-primary/10 to-primary/5 hover:bg-linear-to-l hover:from-primary/10 hover:to-primary/5">
                               <TableHead className="text-right font-semibold">
+                                {t("billing.plan")}
+                              </TableHead>
+                              <TableHead className="text-right font-semibold">
                                 {t("billing.paymentDate")}
                               </TableHead>
                               <TableHead className="text-right font-semibold">
@@ -615,16 +624,19 @@ export function StudentDashboardClient(props: StudentDashboardProps) {
                             </TableRow>
                           </TableHeader>
                           <TableBody>
-                            {activeSubscription.payments.map((p, i) => {
+                            {allPayments.map((p, i) => {
                               const isEven = i % 2 === 0;
                               const isPaid = p.status === 1;
                               return (
                                 <TableRow
-                                  key={i}
+                                  key={`${p.planTitle}-${p.date}-${i}`}
                                   className={`${
                                     isEven ? "bg-card" : "bg-muted/20"
                                   } hover:bg-primary/5 transition-colors`}
                                 >
+                                  <TableCell className="font-medium">
+                                    {p.planTitle}
+                                  </TableCell>
                                   <TableCell className="font-medium">
                                     {dayjs(p.date).format("DD/MM/YYYY")}
                                   </TableCell>

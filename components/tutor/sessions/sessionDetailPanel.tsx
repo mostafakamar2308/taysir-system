@@ -42,9 +42,9 @@ import {
   deleteAssignment,
   getAssignmentForSession,
   uploadAssignment,
+  gradeSolution,
 } from "@/actions/assignments";
 import UploadAssignmentForm from "@/components/dashboard/common/uploadAssignmentForm";
-import { gradeSolution } from "@/actions/homeworkSolution";
 
 interface SessionDetailPanelProps {
   session: SessionClientData;

@@ -1,6 +1,9 @@
 import db from "@/lib/prisma";
 import { TargetType, HistoryActionType } from "@/types/history";
 import { StudentStatus } from "@/types/student";
+import type { Prisma } from "@/generated/prisma/client";
+
+type DbClient = Prisma.TransactionClient | typeof db;
 
 export async function recordStudentStatusChangeHistory(
   studentId: number,
@@ -8,6 +11,7 @@ export async function recordStudentStatusChangeHistory(
   newStatus: number,
   recordedBy: number,
   academyId: number,
+  client: DbClient = db,
 ) {
   let action: HistoryActionType | null = null;
   const changes = { oldStatus, newStatus };
@@ -31,7 +35,7 @@ export async function recordStudentStatusChangeHistory(
   }
 
   if (action !== null) {
-    await db.history.create({
+    await client.history.create({
       data: {
         targetType: TargetType.Student,
         targetId: studentId,
@@ -49,8 +53,9 @@ export async function recordLeadCreatedHistory(
   studentId: number,
   recordedBy: number,
   academyId: number,
+  client: DbClient = db,
 ) {
-  await db.history.create({
+  await client.history.create({
     data: {
       targetType: TargetType.Student,
       targetId: studentId,
@@ -68,12 +73,13 @@ export async function recordStudentTutorChangeHistory(
   newTutorId: number | null,
   recordedBy: number,
   academyId: number,
+  client: DbClient = db,
 ) {
   // Only record if there's an actual change
   if (oldTutorId === newTutorId) return;
 
   const changes = { oldTutorId, newTutorId };
-  await db.history.create({
+  await client.history.create({
     data: {
       targetType: TargetType.Student,
       targetId: studentId,
@@ -92,12 +98,13 @@ export async function recordStudentPlanChangeHistory(
   newPlanId: number | null,
   recordedBy: number,
   academyId: number,
+  client: DbClient = db,
 ) {
   // Only record if there's an actual change
   if (oldPlanId === newPlanId) return;
 
   const changes = { oldPlanId, newPlanId };
-  await db.history.create({
+  await client.history.create({
     data: {
       targetType: TargetType.Student,
       targetId: studentId,
@@ -105,6 +112,30 @@ export async function recordStudentPlanChangeHistory(
       changes: JSON.stringify(changes),
       recordedBy,
       recorderType: TargetType.Admin,
+      academyId,
+    },
+  });
+}
+
+export async function recordAcademyPlanHistory(
+  academyId: number,
+  recordedBy: number,
+  action:
+    | HistoryActionType.AcademyTrialStarted
+    | HistoryActionType.AcademyTrialConvertedToPaid
+    | HistoryActionType.AcademyPlanChanged
+    | HistoryActionType.AcademyLimitsChanged,
+  metadata: Record<string, unknown>,
+  client: DbClient = db,
+) {
+  await client.history.create({
+    data: {
+      targetType: TargetType.Academy,
+      targetId: academyId,
+      action,
+      metadata: JSON.stringify(metadata),
+      recordedBy,
+      recorderType: TargetType.SuperAdmin,
       academyId,
     },
   });

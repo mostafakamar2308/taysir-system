@@ -1,5 +1,5 @@
 /**
- * Full academy data export to Excel (21 sheets).
+ * Full academy data export to Excel (20 sheets).
  *
  * Rebuild of the `export:academy` script. Reproduces the sheet layout and
  * headers of `exports/academy-export.xlsx` while fixing an old bug that wrote
