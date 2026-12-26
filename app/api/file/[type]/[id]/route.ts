@@ -3,17 +3,41 @@ import { createReadStream } from "fs";
 import { stat } from "fs/promises";
 import { Readable } from "stream";
 import db from "@/lib/prisma";
-import { user } from "@/lib/auth";
+import { getCurrentActor } from "@/lib/authorization";
 import { Role } from "@/types/user";
+import {
+  ENTITLEMENT_MESSAGES,
+  getAcademyEntitlements,
+  getReadOnlyMessage,
+} from "@/lib/entitlements";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ type: string; id: string }> },
 ) {
   // 1. Authenticate
-  const currentUser = await user();
+  const currentUser = await getCurrentActor();
   if (!currentUser) {
     return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+  }
+
+  let entitlements: Awaited<ReturnType<typeof getAcademyEntitlements>> | null =
+    null;
+  if (currentUser.role !== Role.SuperAdmin) {
+    if (!currentUser.academyId) {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+    }
+    entitlements = await getAcademyEntitlements(currentUser.academyId);
+    if (!entitlements.isWritable) {
+      return NextResponse.json(
+        {
+          error:
+            getReadOnlyMessage(entitlements.state) ??
+            "هذا الحساب للقراءة فقط",
+        },
+        { status: 403 },
+      );
+    }
   }
 
   const { type, id } = await params;
@@ -23,6 +47,12 @@ export async function GET(
 
   // 2. Fetch file metadata and check authorisation
   if (type === "assignment") {
+    if (entitlements && !entitlements.features.has("homework")) {
+      return NextResponse.json(
+        { error: ENTITLEMENT_MESSAGES.featureUpgrade },
+        { status: 403 },
+      );
+    }
     const assignment = await db.assignment.findUnique({
       where: { id: parseInt(id) },
       select: {
@@ -64,6 +94,12 @@ export async function GET(
     filePath = assignment.filePath;
     originalName = assignment.originalFileName;
   } else if (type === "solution") {
+    if (entitlements && !entitlements.features.has("homework")) {
+      return NextResponse.json(
+        { error: ENTITLEMENT_MESSAGES.featureUpgrade },
+        { status: 403 },
+      );
+    }
     const solution = await db.homeworkSolution.findUnique({
       where: { id: parseInt(id) },
       select: {
@@ -107,6 +143,12 @@ export async function GET(
     filePath = solution.filePath;
     originalName = solution.originalFileName;
   } else if (type === "student-report") {
+    if (entitlements && !entitlements.features.has("portalSessionReports")) {
+      return NextResponse.json(
+        { error: ENTITLEMENT_MESSAGES.featureUpgrade },
+        { status: 403 },
+      );
+    }
     const report = await db.studentReport.findUnique({
       where: { id: parseInt(id) },
       select: {

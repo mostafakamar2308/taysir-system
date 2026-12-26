@@ -5,6 +5,8 @@ import dayjs from "@/lib/dayjs";
 import { AttendanceStatus } from "@/types/session";
 import { buildAdminPaymentsSummary } from "@/lib/adminPaymentsSummary";
 import { materializeAllUpcoming } from "@/lib/recurringScheduling";
+import { resolveSubscriptionState } from "@/lib/entitlements";
+import { sendTrialReminders } from "@/lib/trialReminders";
 
 function formatPhoneToJid(phone: string): string {
   const cleaned = phone.replace(/\D/g, "");
@@ -59,6 +61,23 @@ cron.schedule(
   { timezone: "Africa/Cairo" },
 );
 
+// Daily 9am Cairo: deduped 48-hour SuperAdmin-assisted trial reminders.
+cron.schedule(
+  "0 9 * * *",
+  async () => {
+    console.log("[Cron] Sending trial reminders...");
+    try {
+      const result = await sendTrialReminders();
+      console.log(
+        `[Cron] Trial reminders sent=${result.sent} skipped=${result.skipped} failed=${result.failed}`,
+      );
+    } catch (error) {
+      console.error("[Cron] Trial reminders failed:", error);
+    }
+  },
+  { timezone: "Africa/Cairo" },
+);
+
 // Weekly (Monday 9am Cairo) admin payment summary over WhatsApp.
 cron.schedule(
   "0 9 * * 1",
@@ -83,10 +102,20 @@ async function sendSessionReminders() {
       whatsappConnectionStatus: "connected",
       whatsappInstanceName: { not: null },
     },
-    select: { id: true, whatsappInstanceName: true },
+    select: {
+      id: true,
+      whatsappInstanceName: true,
+      isTrial: true,
+      trialStartedAt: true,
+      trialEndsAt: true,
+      saasPlanId: true,
+      saasPlanStartDate: true,
+      saasPlanEndDate: true,
+    },
   });
 
   for (const academy of academies) {
+    if (!resolveSubscriptionState(academy).isWritable) continue;
     try {
       const sessions = await db.session.findMany({
         where: {
@@ -193,10 +222,20 @@ async function sendReportReminders() {
       whatsappConnectionStatus: "connected",
       whatsappInstanceName: { not: null },
     },
-    select: { id: true, whatsappInstanceName: true },
+    select: {
+      id: true,
+      whatsappInstanceName: true,
+      isTrial: true,
+      trialStartedAt: true,
+      trialEndsAt: true,
+      saasPlanId: true,
+      saasPlanStartDate: true,
+      saasPlanEndDate: true,
+    },
   });
 
   for (const academy of academies) {
+    if (!resolveSubscriptionState(academy).isWritable) continue;
     try {
       // Find participants who attended but have no report
       const participantsMissingReport = await db.sessionParticipant.findMany({
@@ -287,10 +326,20 @@ async function sendRecordingReminders() {
       whatsappConnectionStatus: "connected",
       whatsappInstanceName: { not: null },
     },
-    select: { id: true, whatsappInstanceName: true },
+    select: {
+      id: true,
+      whatsappInstanceName: true,
+      isTrial: true,
+      trialStartedAt: true,
+      trialEndsAt: true,
+      saasPlanId: true,
+      saasPlanStartDate: true,
+      saasPlanEndDate: true,
+    },
   });
 
   for (const academy of academies) {
+    if (!resolveSubscriptionState(academy).isWritable) continue;
     try {
       const sessionsMissingRecording = await db.session.findMany({
         where: {
@@ -384,11 +433,18 @@ async function sendAdminPaymentSummaries() {
     select: {
       id: true,
       whatsappInstanceName: true,
+      isTrial: true,
+      trialStartedAt: true,
+      trialEndsAt: true,
+      saasPlanId: true,
+      saasPlanStartDate: true,
+      saasPlanEndDate: true,
       admin: { select: { user: { select: { phone: true } } } },
     },
   });
 
   for (const academy of academies) {
+    if (!resolveSubscriptionState(academy).isWritable) continue;
     try {
       const adminPhone = academy.admin?.user.phone;
       if (!adminPhone) continue;

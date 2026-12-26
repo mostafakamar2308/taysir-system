@@ -15,6 +15,8 @@ export interface User {
   name: string;
   role: number;
   academyId?: number;
+  features?: string[];
+  isWritable?: boolean;
 }
 
 interface AuthContextType {

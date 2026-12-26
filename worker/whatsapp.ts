@@ -8,6 +8,7 @@ import { WhatsAppJobData } from "@/lib/queue/whatsappQueue";
 import { throttleAcademy } from "@/lib/whatsappRateLimiter";
 import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { getReadOnlyMessage, resolveSubscriptionState } from "@/lib/entitlements";
 const globalForPrisma = global as unknown as {
   db: PrismaClient;
 };
@@ -40,8 +41,32 @@ const worker = new Worker<WhatsAppJobData>(
         select: {
           whatsappInstanceToken: true,
           whatsappConnectionStatus: true,
+          isTrial: true,
+          trialStartedAt: true,
+          trialEndsAt: true,
+          saasPlanId: true,
+          saasPlanStartDate: true,
+          saasPlanEndDate: true,
         },
       });
+
+      if (academy) {
+        const subscription = resolveSubscriptionState(academy);
+        if (!subscription.isWritable) {
+          const errorMessage =
+            getReadOnlyMessage(subscription.state) ?? "Academy is read-only";
+          if (messageLogId) {
+            await db.whatsAppMessage.update({
+              where: { id: messageLogId },
+              data: { status: "failed", errorMessage },
+            });
+          }
+          console.warn(
+            `[WhatsApp worker] skipped outbound message for read-only academy ${academyId}: ${errorMessage}`,
+          );
+          return null;
+        }
+      }
 
       if (!academy?.whatsappInstanceToken) {
         throw new Error(`Academy ${academyId} has no instance token`);

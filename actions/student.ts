@@ -1,18 +1,14 @@
 "use server";
 
-import { user } from "@/lib/auth";
 import {
   recordLeadCreatedHistory,
-  recordStudentPlanChangeHistory,
   recordStudentStatusChangeHistory,
   recordStudentTutorChangeHistory,
 } from "@/lib/history";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { withResult, fail, ActionError } from "@/lib/action-result";
 import db from "@/lib/prisma";
 import { getSessionStatus } from "@/lib/session";
 import { trackFeature } from "@/lib/featureUsage";
-import { markStudentSubscribed } from "@/lib/studentStatus";
 import { PaymentStatus } from "@/types/payment";
 import { StudentStatus } from "@/types/student";
 import { SubscriptionStatus } from "@/types/subscription";
@@ -32,6 +28,14 @@ import {
   privateRoomPairFields,
   upsertPrivateChatRoom,
 } from "@/lib/chat";
+import {
+  assertStudentInAcademy,
+  assertTutorInAcademy,
+  requireAdmin,
+  requireAuthenticated,
+  requireWritableAdmin,
+} from "@/lib/authorization";
+import { assertStudentCapacity } from "@/lib/entitlements";
 
 const usernameField = z
   .string()
@@ -56,6 +60,7 @@ const userUpdateSchema = z.object({
 /** Real-time username availability check used by the add/edit dialogs. */
 export const checkUsername = withResult(
   async (rawUsername: string, excludeId?: number) => {
+    await requireAuthenticated();
     const username = normalizeUsername(rawUsername);
 
     if (!username) {
@@ -288,9 +293,9 @@ async function setStudentTutor(
   if (tutorId) {
     const tutor = await tx.tutor.findUnique({
       where: { id: tutorId },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, academyId: true },
     });
-    if (!tutor) return fail("المعلم غير موجود");
+    if (!tutor || tutor.academyId !== academyId) return fail("المعلم غير موجود");
 
     const groupId = await ensurePrivateGroup(
       tx,
@@ -331,8 +336,7 @@ async function setStudentTutor(
 
 // ── Create ───────────────────────────────────────────────────────
 export const createStudent = withResult(async (input: CreateStudentInput) => {
-  const currentUser = await user();
-  if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+  const currentUser = await requireWritableAdmin();
   const academyId = currentUser.academyId;
 
   const validated = createStudentSchema.safeParse(input);
@@ -392,6 +396,13 @@ export const createStudent = withResult(async (input: CreateStudentInput) => {
         );
       }
 
+      if (
+        data.status === StudentStatus.trial ||
+        data.status === StudentStatus.subscribed
+      ) {
+        await assertStudentCapacity(tx, academyId, 1);
+      }
+
       // 1. Create User
       const user = await tx.user.create({
         data: {
@@ -443,9 +454,11 @@ export const createStudent = withResult(async (input: CreateStudentInput) => {
           } else {
             const tutor = await tx.tutor.findUnique({
               where: { id: enc.tutorId! },
-              select: { id: true, userId: true },
+              select: { id: true, userId: true, academyId: true },
             });
-            if (!tutor) throw new ActionError("المعلم غير موجود");
+            if (!tutor || tutor.academyId !== academyId) {
+              throw new ActionError("المعلم غير موجود");
+            }
             groupId = await ensurePrivateGroup(
               tx,
               tutor.id,
@@ -565,8 +578,8 @@ const studentUpdateSchema = z.object({
 
 export const updateStudent = withResult(
   async (id: number, formData: FormData) => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+    const currentUser = await requireWritableAdmin();
+    await assertStudentInAcademy(id, currentUser.academyId);
 
     // 1. Fetch existing student to get userId
     const existingStudent = await db.student.findUnique({
@@ -662,6 +675,9 @@ export const updateStudent = withResult(
 );
 
 export const getStudent = withResult(async (id: number) => {
+  const actor = await requireAdmin();
+  await assertStudentInAcademy(id, actor.academyId);
+
   const student = await db.student.findUnique({
     where: { id },
     include: {
@@ -704,39 +720,54 @@ export const getStudent = withResult(async (id: number) => {
 // ── Status changes (no subscriptions) ────────────────────────────
 export const changeStudentStatus = withResult(
   async (studentId: number, status: number, note?: string) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload) return fail("غير مصرح");
+    const payload = await requireWritableAdmin();
 
-    const student = await db.student.findUnique({
-      where: { id: studentId },
-    });
-    if (!student) return fail("هذا الطالب غير موجود");
+    await assertStudentInAcademy(studentId, payload.academyId);
 
-    await db.student.update({
-      where: { id: studentId },
-      data: { status },
-    });
-
-    await recordStudentStatusChangeHistory(
-      studentId,
-      student.status,
-      status,
-      payload.id,
-      student.academyId,
-    );
-
-    if (note?.trim()) {
-      await db.note.create({
-        data: {
-          content: note,
-          targetType: 0, // student
-          targetId: studentId,
-          authorId: payload.id,
-        },
+    await db.$transaction(async (tx) => {
+      const student = await tx.student.findUnique({
+        where: { id: studentId },
+        select: { status: true, academyId: true },
       });
-    }
+      if (!student || student.academyId !== payload.academyId) {
+        return fail("الطالب غير موجود");
+      }
+
+      const wasActive =
+        student.status === StudentStatus.trial ||
+        student.status === StudentStatus.subscribed;
+      const willBeActive =
+        status === StudentStatus.trial ||
+        status === StudentStatus.subscribed;
+      if (!wasActive && willBeActive) {
+        await assertStudentCapacity(tx, payload.academyId, 1);
+      }
+
+      await tx.student.update({
+        where: { id: studentId },
+        data: { status },
+      });
+
+      await recordStudentStatusChangeHistory(
+        studentId,
+        student.status,
+        status,
+        payload.id,
+        payload.academyId,
+        tx,
+      );
+
+      if (note?.trim()) {
+        await tx.note.create({
+          data: {
+            content: note,
+            targetType: 0, // student
+            targetId: studentId,
+            authorId: payload.id,
+          },
+        });
+      }
+    });
 
     revalidatePath("/ar/dashboard/students");
     revalidatePath(`/ar/dashboard/students/${studentId}`);
@@ -745,10 +776,10 @@ export const changeStudentStatus = withResult(
 
 export const assignTutor = withResult(
   async (studentId: number, tutorId: number | null) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload || !payload.academyId) return fail("غير مصرح");
+    const payload = await requireWritableAdmin();
+
+    await assertStudentInAcademy(studentId, payload.academyId);
+    if (tutorId != null) await assertTutorInAcademy(tutorId, payload.academyId);
 
     const student = await db.student.findUnique({
       where: { id: studentId },
@@ -781,10 +812,8 @@ export const assignTutor = withResult(
 
 export const addNote = withResult(
   async (studentId: number, content: string) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload) return fail("غير مصرح");
+    const payload = await requireWritableAdmin();
+    await assertStudentInAcademy(studentId, payload.academyId);
 
     await db.note.create({
       data: {
@@ -801,15 +830,18 @@ export const addNote = withResult(
 
 export const bulkAssignTutor = withResult(
   async (studentIds: number[], tutorId: number | null) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload || !payload.academyId) return fail("غير مصرح");
+    const payload = await requireWritableAdmin();
 
+    if (tutorId != null) await assertTutorInAcademy(tutorId, payload.academyId);
+
+    const uniqueStudentIds = Array.from(new Set(studentIds));
     const students = await db.student.findMany({
-      where: { id: { in: studentIds } },
+      where: { id: { in: uniqueStudentIds }, academyId: payload.academyId },
       include: { user: { select: { id: true, name: true } } },
     });
+    if (students.length !== uniqueStudentIds.length) {
+      return fail("أحد الطلاب غير موجود");
+    }
 
     const changes: { studentId: number; oldTutorId: number | null }[] = [];
 
@@ -842,34 +874,51 @@ export const bulkAssignTutor = withResult(
 
 export const bulkChangeStatus = withResult(
   async (studentIds: number[], status: number) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload) return fail("غير مصرح");
+    const payload = await requireWritableAdmin();
 
-    // Fetch current statuses
-    const students = await db.student.findMany({
-      where: { id: { in: studentIds } },
-      select: { id: true, status: true, academyId: true },
-    });
+    const uniqueStudentIds = Array.from(new Set(studentIds));
 
-    // Update statuses
-    await db.student.updateMany({
-      where: { id: { in: studentIds } },
-      data: { status },
-    });
-
-    for (const student of students) {
-      if (student.status !== status) {
-        await recordStudentStatusChangeHistory(
-          student.id,
-          student.status,
-          status,
-          payload.id,
-          student.academyId,
-        );
+    await db.$transaction(async (tx) => {
+      const students = await tx.student.findMany({
+        where: { id: { in: uniqueStudentIds }, academyId: payload.academyId },
+        select: { id: true, status: true, academyId: true },
+      });
+      if (students.length !== uniqueStudentIds.length) {
+        return fail("أحد الطلاب غير موجود");
       }
-    }
+
+      const willBeActive =
+        status === StudentStatus.trial ||
+        status === StudentStatus.subscribed;
+      const additions = willBeActive
+        ? students.filter(
+            (student) =>
+              student.status !== StudentStatus.trial &&
+              student.status !== StudentStatus.subscribed,
+          ).length
+        : 0;
+      if (additions > 0) {
+        await assertStudentCapacity(tx, payload.academyId, additions);
+      }
+
+      await tx.student.updateMany({
+        where: { id: { in: uniqueStudentIds }, academyId: payload.academyId },
+        data: { status },
+      });
+
+      for (const student of students) {
+        if (student.status !== status) {
+          await recordStudentStatusChangeHistory(
+            student.id,
+            student.status,
+            status,
+            payload.id,
+            student.academyId,
+            tx,
+          );
+        }
+      }
+    });
 
     revalidatePath("/ar/dashboard/students");
   },
@@ -877,13 +926,18 @@ export const bulkChangeStatus = withResult(
 
 export const bulkAddNote = withResult(
   async (studentIds: number[], content: string) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload) return fail("غير مصرح");
+    const payload = await requireWritableAdmin();
+
+    const uniqueStudentIds = Array.from(new Set(studentIds));
+    const existingCount = await db.student.count({
+      where: { id: { in: uniqueStudentIds }, academyId: payload.academyId },
+    });
+    if (existingCount !== uniqueStudentIds.length) {
+      return fail("أحد الطلاب غير موجود");
+    }
 
     await db.note.createMany({
-      data: studentIds.map((studentId) => ({
+      data: uniqueStudentIds.map((studentId) => ({
         content,
         targetType: 0, // student
         targetId: studentId,
@@ -895,281 +949,15 @@ export const bulkAddNote = withResult(
   },
 );
 
-export const changePlan = withResult(
-  async (groupStudentId: number, newPlanId: number) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload) return fail("غير مصرح");
-
-    const plan = await db.plan.findUnique({ where: { id: newPlanId } });
-    if (!plan) return fail("الباقة غير موجودة");
-
-    const groupStudent = await db.groupStudent.findUnique({
-      where: { id: groupStudentId },
-      include: {
-        student: { select: { id: true, status: true, academyId: true } },
-        subscriptions: {
-          where: { status: SubscriptionStatus.active },
-          orderBy: { startDate: "desc" },
-          take: 1,
-          select: { id: true, planId: true },
-        },
-      },
-    });
-    if (!groupStudent) return fail("الالتحاق غير موجود");
-
-    const activeSub = groupStudent.subscriptions[0];
-    if (!activeSub) return fail("لا يوجد اشتراك نشط لهذا الطالب");
-
-    const now = dayjs().toDate();
-    const endDate = dayjs().add(plan.billingPeriod, "day").toDate();
-
-    await db.$transaction(async (tx) => {
-      // Expire the current active subscription for this enrollment
-      await tx.subscription.update({
-        where: { id: activeSub.id },
-        data: { status: SubscriptionStatus.expired, endDate: now },
-      });
-
-      // Create the new subscription row with the plan's terms
-      const newSubscription = await tx.subscription.create({
-        data: {
-          groupStudentId: groupStudent.id,
-          planId: plan.id,
-          price: plan.price,
-          currencyId: plan.currencyId,
-          sessionCount: plan.sessionCount,
-          billingCycle: plan.billingPeriod,
-          startDate: now,
-          endDate,
-          nextBillingDate: endDate,
-          status: SubscriptionStatus.active,
-        },
-      });
-
-      await tx.revenue.create({
-        data: {
-          amount: plan.price,
-          academyId: groupStudent.student.academyId,
-          currencyId: plan.currencyId,
-          studentId: groupStudent.student.id,
-          recordedBy: payload.id,
-          subscriptionId: newSubscription.id,
-          planId: plan.id,
-          dueDate: newSubscription.startDate,
-          status: PaymentStatus.PENDING,
-        },
-      });
-
-      await tx.student.update({
-        where: { id: groupStudent.student.id },
-        data: { status: StudentStatus.subscribed },
-      });
-    });
-
-    if (groupStudent.student.status !== StudentStatus.subscribed)
-      await recordStudentStatusChangeHistory(
-        groupStudent.student.id,
-        groupStudent.student.status,
-        StudentStatus.subscribed,
-        payload.id,
-        groupStudent.student.academyId,
-      );
-
-    if (activeSub.planId !== newPlanId) {
-      await recordStudentPlanChangeHistory(
-        groupStudent.student.id,
-        activeSub.planId,
-        newPlanId,
-        payload.id,
-        groupStudent.student.academyId,
-      );
-    }
-
-    revalidatePath(`/ar/dashboard/students/${groupStudent.student.id}`);
-    revalidatePath("/ar/dashboard/students");
-    return null;
-  },
-);
-
-export const recordPayment = withResult(
-  async (
-    studentId: number,
-    subscriptionId: number,
-    amount: number,
-    method: number,
-    description?: string,
-  ) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload) return fail("غير مصرح");
-
-    // Get subscription to find its plan's currency
-    const subscription = await db.subscription.findUnique({
-      where: { id: subscriptionId },
-      include: {
-        plan: { select: { title: true } },
-        groupStudent: {
-          select: { studentId: true, group: { select: { academyId: true } } },
-        },
-      },
-    });
-    if (!subscription) return fail("الاشتراك غير موجود");
-    if (subscription.groupStudent.studentId !== studentId)
-      return fail("الاشتراك لا ينتمي لهذا الطالب");
-
-    const payment = await db.revenue.create({
-      data: {
-        amount,
-        currencyId: subscription.currencyId,
-        status: PaymentStatus.PAID,
-        method,
-        dueDate: new Date(),
-        description:
-          description ||
-          (subscription.plan?.title
-            ? `دفعة اشتراك ${subscription.plan.title}`
-            : "دفعة اشتراك"),
-        studentId,
-        subscriptionId,
-        planId: subscription.planId,
-        academyId: subscription.groupStudent.group.academyId,
-      },
-    });
-
-    revalidatePath(`/ar/dashboard/students/${studentId}`);
-    return payment;
-  },
-);
-
-export const resolvePayment = withResult(
-  async (
-    paymentId: number,
-    method: number | null,
-    invoiceUrl: string | null,
-  ) => {
-    const token = await getTokenFromCookie();
-    if (!token) return fail("غير مصرح");
-    const payload = verifyToken(token);
-    if (!payload) return fail("غير مصرح");
-
-    const payment = await db.revenue.findUnique({
-      where: { id: paymentId },
-      include: { student: { select: { id: true } } },
-    });
-    if (!payment) return fail("الدفعة غير موجودة");
-    if (payment.status !== PaymentStatus.PENDING)
-      return fail("يمكن فقط تسوية الدفعات المعلقة");
-
-    await db.revenue.update({
-      where: { id: paymentId },
-      data: {
-        method,
-        invoiceUrl,
-        status: PaymentStatus.PAID,
-        recordedBy: payload.id,
-      },
-    });
-
-    revalidatePath(`/dashboard/students/${payment.student.id}`);
-    revalidatePath("/dashboard/finances");
-  },
-);
-
-export const renewSubscription = withResult(
-  async (
-    subscriptionId: number,
-    opts?: { paid?: boolean; method?: number },
-  ) => {
-    const currentUser = await user();
-    if (!currentUser || currentUser.role !== Role.Admin)
-      return fail("غير مصرح");
-
-    const subscription = await db.subscription.findUnique({
-      where: { id: subscriptionId },
-      select: {
-        id: true,
-        price: true,
-        currencyId: true,
-        planId: true,
-        sessionCount: true,
-        billingCycle: true,
-        status: true,
-        groupStudent: {
-          select: {
-            id: true,
-            studentId: true,
-            group: { select: { academyId: true } },
-          },
-        },
-      },
-    });
-    if (!subscription) return fail("الاشتراك غير موجود");
-    if (subscription.status !== SubscriptionStatus.active)
-      return fail("لا يوجد اشتراك نشط للتجديد");
-
-    const paid = opts?.paid ?? false;
-    const billingDays = subscription.billingCycle || 30;
-    const startDate = dayjs.utc().startOf("day").toDate();
-    const endDate = dayjs.utc().startOf("day").add(billingDays, "day").toDate();
-
-    await db.$transaction(async (tx) => {
-      // Revoke the current active subscription (one active row per enrollment)
-      await tx.subscription.update({
-        where: { id: subscription.id },
-        data: { status: SubscriptionStatus.expired, endDate: startDate },
-      });
-
-      // Create the new cycle row, preserving the agreed terms
-      const sub = await tx.subscription.create({
-        data: {
-          groupStudentId: subscription.groupStudent.id,
-          planId: subscription.planId,
-          price: subscription.price,
-          currencyId: subscription.currencyId,
-          sessionCount: subscription.sessionCount,
-          billingCycle: subscription.billingCycle,
-          startDate,
-          endDate,
-          nextBillingDate: endDate,
-          status: SubscriptionStatus.active,
-        },
-      });
-
-      await tx.revenue.create({
-        data: {
-          amount: subscription.price,
-          currencyId: subscription.currencyId,
-          academyId: subscription.groupStudent.group.academyId,
-          studentId: subscription.groupStudent.studentId,
-          description: `تجديد إشتراك شهر ${dayjs().format("MMMM YYYY")} `,
-          subscriptionId: sub.id,
-          planId: subscription.planId,
-          recordedBy: currentUser.id,
-          dueDate: paid ? dayjs.utc().toDate() : endDate,
-          status: paid ? PaymentStatus.PAID : PaymentStatus.PENDING,
-        },
-      });
-    });
-
-    await markStudentSubscribed(
-      db,
-      subscription.groupStudent.studentId,
-      currentUser.id,
-      subscription.groupStudent.group.academyId,
-    );
-
-    revalidatePath(
-      `/ar/dashboard/students/${subscription.groupStudent.studentId}`,
-    );
-    revalidatePath("/ar/dashboard");
-  },
-);
-
 export const getStudentSessionsForWeek = withResult(
   async (studentId: number, weekStart: string) => {
+    const actor = await requireAuthenticated();
+    if (actor.role === Role.Admin) {
+      await assertStudentInAcademy(studentId, actor.academyId ?? -1);
+    } else if (actor.role !== Role.Student || actor.studentId !== studentId) {
+      return fail("غير مصرح");
+    }
+
     const start = dayjs.utc(weekStart).startOf("day");
     const end = start.add(7, "day");
 

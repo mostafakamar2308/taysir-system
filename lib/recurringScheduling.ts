@@ -1,10 +1,21 @@
 import db from "@/lib/prisma";
 import dayjs from "@/lib/dayjs";
 import { localToUTC, APP_TIMEZONE } from "@/lib/dates";
+import { getReadOnlyMessage, resolveSubscriptionState } from "@/lib/entitlements";
 import type { Prisma } from "@/generated/prisma/client";
 import type { RecurringScheduleSlot } from "@/types/session";
 
 const scheduleInclude = {
+  academy: {
+    select: {
+      isTrial: true,
+      trialStartedAt: true,
+      trialEndsAt: true,
+      saasPlanId: true,
+      saasPlanStartDate: true,
+      saasPlanEndDate: true,
+    },
+  },
   group: {
     include: {
       members: {
@@ -104,6 +115,14 @@ export async function materializeScheduleOnDate(
   schedule: ScheduleWithFull,
   date: string,
 ): Promise<MaterializationResult> {
+  const subscription = resolveSubscriptionState(schedule.academy);
+  if (!subscription.isWritable) {
+    return {
+      ok: false,
+      error: getReadOnlyMessage(subscription.state) ?? "الحساب للقراءة فقط",
+    };
+  }
+
   const skippedDates = (schedule.skippedDates as string[]) ?? [];
 
   if (isExpired(schedule)) return { ok: false, error: "انتهى الجدول المتكرر" };
@@ -269,6 +288,7 @@ export async function materializeAllUpcoming(
   let createdCount = 0;
 
   for (const schedule of schedules) {
+    if (!resolveSubscriptionState(schedule.academy).isWritable) continue;
     const skippedDates = (schedule.skippedDates as string[]) ?? [];
     for (let i = 0; i < days; i++) {
       const targetDate = now.add(i, "day");

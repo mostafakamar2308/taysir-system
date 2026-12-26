@@ -44,6 +44,7 @@ model Currency {
 model SaasPlan {
   id            Int       @id @default(autoincrement())
   name          String
+  tier          String?
   dollarPrice   Float
   egyptianPrice Float
   maxStudents   Int
@@ -53,6 +54,8 @@ model SaasPlan {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   academies     Academy[]
+
+  @@index([tier])
 }
 
 // ===================Academy Data=================
@@ -69,6 +72,11 @@ model Academy {
   saasPlanId        Int?
   saasPlanStartDate DateTime?
   saasPlanEndDate   DateTime?
+
+  isTrial          Boolean   @default(false)
+  trialStartedAt   DateTime?
+  trialEndsAt      DateTime?
+  trialReminderDay String?
 
   whatsappInstanceName     String?   @unique
   whatsappInstanceToken    String?
@@ -99,6 +107,8 @@ model Academy {
   groupChatRooms   GroupChatRoom[]
   academySettings  AcademySettings?
   featureUsages    FeatureUsage[]
+
+  @@index([isTrial, trialEndsAt])
 }
 
 model AcademySettings {

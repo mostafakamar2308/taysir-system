@@ -10,7 +10,10 @@ import "dotenv/config";
 import db from "@/lib/prisma";
 import { decrypt } from "@/lib/encryption";
 import { setEvolutionWebhook } from "@/lib/evolution-api";
-import { WHATSAPP_WEBHOOK_EVENTS } from "@/lib/whatsapp-webhook";
+import {
+  buildWhatsAppWebhookUrl,
+  WHATSAPP_WEBHOOK_EVENTS,
+} from "@/lib/whatsapp-webhook";
 
 async function main() {
   const academies = await db.academy.findMany({
@@ -32,11 +35,7 @@ async function main() {
   let failed = 0;
 
   for (const academy of academies) {
-    const webhookUrl =
-      academy.whatsappWebhookUrl ||
-      (process.env.NEXT_PUBLIC_APP_URL
-        ? `${process.env.NEXT_PUBLIC_APP_URL}/api/whatsapp/webhook/${academy.id}`
-        : null);
+    const webhookUrl = buildWhatsAppWebhookUrl(academy.id);
 
     if (
       !webhookUrl ||

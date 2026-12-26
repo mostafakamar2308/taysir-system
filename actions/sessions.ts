@@ -9,16 +9,21 @@ import {
   SessionGroup,
 } from "@/types/session";
 import { Role } from "@/types/user";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
 import { getSessionStatus } from "@/lib/session";
 import { StudentStatus } from "@/types/student";
 import { recordStudentStatusChangeHistory } from "@/lib/history";
-import { user } from "@/lib/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { getAcademySchedulingSettings } from "@/lib/academySettings";
 import { getRemainingSessionsForStudents } from "./studentFinances";
 import { trackFeature } from "@/lib/featureUsage";
 import { withResult, fail } from "@/lib/action-result";
+import {
+  assertAcademyAccess,
+  assertTutorInAcademy,
+  requireRole,
+  requireWritableRole,
+} from "@/lib/authorization";
+import { assertStudentCapacity } from "@/lib/entitlements";
 
 async function getRemainingSessionsMap(
   studentIds: number[],
@@ -26,6 +31,42 @@ async function getRemainingSessionsMap(
 ): Promise<Map<number, number | null>> {
   const res = await getRemainingSessionsForStudents(studentIds, groupId);
   return res.ok ? res.data ?? new Map() : new Map();
+}
+
+async function promoteTrialStudents(
+  tx: Prisma.TransactionClient,
+  studentIds: number[],
+  recordedBy: number,
+  academyId: number,
+) {
+  if (studentIds.length === 0) return;
+  const leads = await tx.student.findMany({
+    where: {
+      id: { in: studentIds },
+      academyId,
+      status: StudentStatus.lead,
+    },
+    select: { id: true, status: true },
+  });
+  if (leads.length === 0) return;
+
+  await assertStudentCapacity(tx, academyId, leads.length);
+  for (const student of leads) {
+    const updated = await tx.student.updateMany({
+      where: { id: student.id, status: StudentStatus.lead },
+      data: { status: StudentStatus.trial },
+    });
+    if (updated.count > 0) {
+      await recordStudentStatusChangeHistory(
+        student.id,
+        student.status,
+        StudentStatus.trial,
+        recordedBy,
+        academyId,
+        tx,
+      );
+    }
+  }
 }
 
 type CreateSessionInput = {
@@ -61,8 +102,9 @@ type GroupWithMembers = Prisma.GroupGetPayload<{
 type ActiveMemberStudent = GroupWithMembers["members"][number]["student"];
 
 export const createSession = withResult(async (input: CreateSessionInput) => {
-  const currentUser = await user();
-  if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+  const currentUser = await requireWritableRole(Role.Admin, Role.Tutor);
+  if (!currentUser.academyId) return fail("غير مصرح");
+  await assertTutorInAcademy(input.tutorId, currentUser.academyId);
 
   // Tutor can only create sessions for themselves
   if (currentUser.role === Role.Tutor) {
@@ -237,21 +279,14 @@ export const createSession = withResult(async (input: CreateSessionInput) => {
 
   // ── Trial status change ─────────────────────────────────
   if (input.isTrial) {
-    for (const student of students) {
-      if (student.status === StudentStatus.lead) {
-        await db.student.update({
-          where: { id: student.id },
-          data: { status: StudentStatus.trial },
-        });
-        recordStudentStatusChangeHistory(
-          student.id,
-          student.status,
-          StudentStatus.trial,
-          currentUser.id,
-          currentUser.academyId!,
-        );
-      }
-    }
+    await db.$transaction((tx) =>
+      promoteTrialStudents(
+        tx,
+        studentIds,
+        currentUser.id,
+        currentUser.academyId!,
+      ),
+    );
   }
 
   // ── Supervisor ──────────────────────────────────────────
@@ -358,8 +393,8 @@ export type UpdateSessionInput = {
 };
 
 export const updateSession = withResult(async (input: UpdateSessionInput) => {
-  const currentUser = await user();
-  if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+  const currentUser = await requireWritableRole(Role.Admin, Role.Tutor);
+  if (!currentUser.academyId) return fail("غير مصرح");
 
   const existing = await db.session.findUnique({
     where: { id: input.id },
@@ -369,7 +404,22 @@ export const updateSession = withResult(async (input: UpdateSessionInput) => {
     },
   });
   if (!existing) return fail("الجلسة غير موجودة");
-  if (existing.academyId !== currentUser.academyId) return fail("غير مصرح");
+  assertAcademyAccess(currentUser, existing.academyId);
+  if (
+    currentUser.role === Role.Tutor &&
+    (currentUser.tutorId == null || existing.tutorId !== currentUser.tutorId)
+  ) {
+    return fail("غير مصرح");
+  }
+  if (input.tutorId !== undefined) {
+    await assertTutorInAcademy(input.tutorId, currentUser.academyId);
+    if (
+      currentUser.role === Role.Tutor &&
+      input.tutorId !== currentUser.tutorId
+    ) {
+      return fail("غير مصرح");
+    }
+  }
 
   // Tutors may only edit their own sessions and cannot change times
   // when the academy disables it (topic/notes edits remain allowed).
@@ -459,11 +509,21 @@ export const updateAttendance = withResult(async (
   studentStatus: AttendanceStatus,
   reason?: string,
 ) => {
+    const actor = await requireWritableRole(Role.Admin, Role.Tutor);
     const participant = await db.sessionParticipant.findUnique({
       where: { id: participantId },
       include: { session: true },
     });
     if (!participant) return fail("المشارك غير موجود");
+    if (!actor.academyId || participant.session.academyId !== actor.academyId) {
+      return fail("غير مصرح");
+    }
+    if (
+      actor.role === Role.Tutor &&
+      (actor.tutorId == null || participant.session.tutorId !== actor.tutorId)
+    ) {
+      return fail("غير مصرح");
+    }
 
     await db.sessionParticipant.update({
       where: { id: participantId },
@@ -480,11 +540,18 @@ export const updateAttendance = withResult(async (
 export const getSessionDetailsForManagement = withResult(async (
   sessionId: number,
 ) => {
+    const actor = await requireRole(Role.Admin, Role.Supervisor, Role.Tutor);
     const session = await db.session.findUnique({
       where: { id: sessionId },
       include: {
         group: { select: { id: true, title: true } },
-        tutor: { select: { id: true, user: { select: { name: true } } } },
+        tutor: {
+          select: {
+            id: true,
+            defaultSupervisorId: true,
+            user: { select: { name: true } },
+          },
+        },
         supervisor: {
           select: { id: true, user: { select: { name: true } } },
         },
@@ -513,6 +580,30 @@ export const getSessionDetailsForManagement = withResult(async (
     });
 
     if (!session) return null;
+    if (!actor.academyId || session.academyId !== actor.academyId) {
+      return fail("غير مصرح");
+    }
+    if (
+      actor.role === Role.Tutor &&
+      (actor.tutorId == null || session.tutorId !== actor.tutorId)
+    ) {
+      return fail("غير مصرح");
+    }
+    if (actor.role === Role.Supervisor) {
+      const supervisor = await db.supervisor.findUnique({
+        where: { userId: actor.id },
+        select: { id: true, academyId: true },
+      });
+      if (!supervisor || supervisor.academyId !== actor.academyId) {
+        return fail("غير مصرح");
+      }
+      if (
+        session.supervisorId !== supervisor.id &&
+        session.tutor.defaultSupervisorId !== supervisor.id
+      ) {
+        return fail("غير مصرح");
+      }
+    }
 
     const endTime = dayjs(session.startTime)
       .add(session.durationMinutes, "minute")
@@ -611,22 +702,29 @@ export const getSessionDetailsForManagement = withResult(async (
     };
 });
 
-export const cancelSession = withResult(async (sessionId: number, cancelledBy: number) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload || !payload.academyId) return fail("غير مصرح");
+export const cancelSession = withResult(async (sessionId: number, _cancelledBy: number) => {
+  void _cancelledBy;
+  const actor = await requireWritableRole(Role.Admin, Role.Tutor);
+  if (!actor.academyId) return fail("غير مصرح");
 
   const session = await db.session.findUnique({
     where: { id: sessionId },
     include: { participants: true },
   });
-  if (!session || session.cancelledBy !== null)
+  if (!session || session.academyId !== actor.academyId)
+    return fail("الحصة غير موجودة");
+  if (session.cancelledBy !== null)
     return fail("لا يمكن إلغاء هذه الحصة");
+  if (
+    actor.role === Role.Tutor &&
+    (actor.tutorId == null || session.tutorId !== actor.tutorId)
+  ) {
+    return fail("غير مصرح");
+  }
 
   await db.session.update({
     where: { id: sessionId },
-    data: { cancelledBy },
+    data: { cancelledBy: actor.id },
   });
 
   revalidatePath("/ar/dashboard/sessions");
@@ -636,20 +734,25 @@ export const cancelSession = withResult(async (sessionId: number, cancelledBy: n
 });
 
 export const deleteSession = withResult(async (sessionId: number) => {
-  const token = await getTokenFromCookie();
-  if (!token) return fail("غير مصرح");
-  const payload = verifyToken(token);
-  if (!payload || !payload.academyId) return fail("غير مصرح");
+  const actor = await requireWritableRole(Role.Admin, Role.Tutor);
+  if (!actor.academyId) return fail("غير مصرح");
 
   const session = await db.session.findUnique({
     where: { id: sessionId },
   });
-  if (!session) return fail("الحصة غير موجودة");
+  if (!session || session.academyId !== actor.academyId)
+    return fail("الحصة غير موجودة");
   if (session.cancelledBy !== null) return fail("الحصة ملغية بالفعل");
+  if (
+    actor.role === Role.Tutor &&
+    (actor.tutorId == null || session.tutorId !== actor.tutorId)
+  ) {
+    return fail("غير مصرح");
+  }
 
   await db.session.update({
     where: { id: sessionId },
-    data: { cancelledBy: payload.id },
+    data: { cancelledBy: actor.id },
   });
 
   revalidatePath("/ar/dashboard/sessions");
@@ -674,8 +777,9 @@ type BatchResult = {
 
 export const createMultipleSessions = withResult(
   async (input: CreateMultipleSessionsInput): Promise<BatchResult> => {
-    const currentUser = await user();
-    if (!currentUser || !currentUser.academyId) return fail("غير مصرح");
+    const currentUser = await requireWritableRole(Role.Admin, Role.Tutor);
+    if (!currentUser.academyId) return fail("غير مصرح");
+    await assertTutorInAcademy(input.tutorId, currentUser.academyId);
 
     if (currentUser.role === Role.Tutor) {
       const tutor = await db.tutor.findUnique({
@@ -890,6 +994,14 @@ export const createMultipleSessions = withResult(
       const defaultPrice = group!.studentSessionPrice ?? 0;
 
       const session = await db.$transaction(async (tx) => {
+        if (input.isTrial) {
+          await promoteTrialStudents(
+            tx,
+            studentIds,
+            currentUser.id,
+            currentUser.academyId!,
+          );
+        }
         const created = await tx.session.create({
           data: {
             startTime: start.toDate(),
@@ -938,9 +1050,16 @@ export const getSessionFormOptions = withResult(async (
   academyId: number,
   tutorId?: number,
 ) => {
-    const currentUser = await user();
-    if (!currentUser || currentUser.academyId !== academyId)
+    const currentUser = await requireRole(Role.Admin, Role.Tutor);
+    if (!currentUser.academyId || currentUser.academyId !== academyId)
       return fail("غير مصرح");
+    if (
+      currentUser.role === Role.Tutor &&
+      tutorId !== undefined &&
+      currentUser.tutorId !== tutorId
+    ) {
+      return fail("غير مصرح");
+    }
 
     const groupWhere = {
       academyId,

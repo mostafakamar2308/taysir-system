@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import db from "@/lib/prisma";
 import { whatsappQueue } from "@/lib/queue/whatsappQueue";
-import { user } from "@/lib/auth";
+import { getCurrentActor } from "@/lib/authorization";
 import { Role } from "@/types/user";
+import {
+  ENTITLEMENT_MESSAGES,
+  getAcademyEntitlements,
+  getReadOnlyMessage,
+} from "@/lib/entitlements";
 
 export async function POST(req: Request) {
-  const currentUser = await user();
+  const currentUser = await getCurrentActor();
   if (
     !currentUser ||
     currentUser.role !== Role.Admin ||
@@ -14,12 +19,26 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const ent = await getAcademyEntitlements(currentUser.academyId);
+  if (!ent.isWritable) {
+    return NextResponse.json(
+      { error: getReadOnlyMessage(ent.state) ?? "Read only" },
+      { status: 403 },
+    );
+  }
+  if (!ent.features.has("bulkMessages")) {
+    return NextResponse.json(
+      { error: ENTITLEMENT_MESSAGES.featureUpgrade },
+      { status: 403 },
+    );
+  }
+
   const admin = await db.admin.findUnique({
     where: { userId: currentUser.id },
     include: { academy: true },
   });
 
-  if (!admin?.academy) {
+  if (!admin?.academy || admin.academyId !== currentUser.academyId) {
     return NextResponse.json({ error: "Academy not found" }, { status: 400 });
   }
 

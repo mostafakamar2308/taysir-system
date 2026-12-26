@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/lib/prisma";
+import { resolveSubscriptionState, getReadOnlyMessage } from "@/lib/entitlements";
 import {
   getWhatsAppStatusUpdate,
+  isValidWhatsAppWebhookToken,
   normalizeWhatsAppEvent,
   parseEvolutionMessageUpdate,
 } from "@/lib/whatsapp-webhook";
@@ -10,7 +12,14 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ academyId: string }> },
 ) {
-  const academyId = parseInt((await params).academyId);
+  const academyId = Number.parseInt((await params).academyId, 10);
+  if (!Number.isInteger(academyId) || academyId <= 0) {
+    return NextResponse.json({ error: "Invalid academy" }, { status: 400 });
+  }
+  const secret = req.nextUrl.searchParams.get("secret");
+  if (!isValidWhatsAppWebhookToken(academyId, secret)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   try {
     const body = await req.json();
@@ -26,6 +35,13 @@ export async function POST(
         { error: "Invalid academy or instance" },
         { status: 400 },
       );
+    }
+    const subscription = resolveSubscriptionState(academy);
+    if (!subscription.isWritable) {
+      console.warn(
+        `[WhatsApp webhook] skipped read-only academy ${academyId}: ${getReadOnlyMessage(subscription.state)}`,
+      );
+      return NextResponse.json({ success: true, skipped: "read_only" });
     }
 
     switch (event) {

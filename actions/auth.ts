@@ -5,6 +5,12 @@ import bcrypt from "bcrypt";
 import { signToken, setTokenCookie, removeTokenCookie } from "@/lib/jwt";
 import { redirect } from "next/navigation";
 import { withResult, fail } from "@/lib/action-result";
+import {
+  ENTITLEMENT_MESSAGES,
+  getAcademyEntitlements,
+  getReadOnlyMessage,
+  isRoleAllowedInExpiredState,
+} from "@/lib/entitlements";
 import { Role } from "@/types/user";
 
 export const login = withResult(async (formData: FormData) => {
@@ -51,6 +57,22 @@ export const login = withResult(async (formData: FormData) => {
   } else if (user.role === Role.Student) {
     academyId = user.student?.academyId;
     studentId = user.student?.id;
+  }
+
+  if (user.role !== Role.SuperAdmin && academyId) {
+    const entitlements = await getAcademyEntitlements(academyId);
+    if (!isRoleAllowedInExpiredState(entitlements.state, user.role)) {
+      return fail(
+        getReadOnlyMessage(entitlements.state) ??
+          "الحساب للقراءة فقط. تواصل مع فريق الدعم.",
+      );
+    }
+    if (
+      user.role === Role.Student &&
+      !entitlements.features.has("studentPortal")
+    ) {
+      return fail(ENTITLEMENT_MESSAGES.featureUpgrade);
+    }
   }
 
   const payload = {
