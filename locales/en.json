@@ -27,7 +27,10 @@
     "joinWaitlist": "Join Waitlist",
     "brand": "Academiyati System",
     "brandSub": "Quran Academy Management Made Easy",
-    "login": "Login"
+    "login": "Login",
+    "switchLanguage": "Switch language",
+    "english": "English",
+    "arabic": "العربية"
   },
   "hero": {
     "mainHeadline": "Say Goodbye to Chaos, Enjoy Organized Management",
@@ -227,45 +230,186 @@
     ]
   },
   "pricing": {
-    "title": "Choose the plan that fits your academy’s growth",
-    "monthly": "Monthly",
-    "yearly": "Yearly",
-    "yearlySave": "Save 20% yearly",
-    "contactUs": "Contact Us",
-    "limitedOffer": "Register now and get the launch offer before spots run out!",
-    "management": {
-      "name": "Management & Organization Plan",
-      "badge": "Best for starters",
-      "description": "The ideal choice for emerging academies looking to streamline their operations and eliminate Excel chaos.",
-      "priceUnit": " / active tutor / month",
-      "yearlyUnit": " / active tutor / year",
-      "features": [
-        "Student, teacher & schedule management",
-        "Automated financial system & teacher salary calculation",
-        "Automatic reminders for sessions & reports",
-        "WhatsApp integration for monthly reports",
-        "Comprehensive technical support",
-        "Free migration of your existing Excel data",
-        "Custom video tutorials & ongoing follow-up"
+    "intro": {
+      "title": "Plans that grow with your academy",
+      "description": "Choose the right level of control for your academy. Clear pricing and powerful tools to help you organize operations and scale confidently."
+    },
+    "billing": {
+      "label": "Choose billing period",
+      "monthly": "Monthly",
+      "annual": "Yearly",
+      "save": "Save 20%"
+    },
+    "badges": {
+      "mostPopular": "Most popular",
+      "enterprise": "Custom solutions"
+    },
+    "plans": {
+      "management": {
+        "name": "Management",
+        "eyebrow": "Daily organization",
+        "description": "For academies that want to organize daily operations and gain control over students, tutors, scheduling, and finances.",
+        "cta": "Register interest — Management"
+      },
+      "complete": {
+        "name": "Complete",
+        "eyebrow": "Best for growing academies",
+        "description": "Everything needed to operate a growing online academy and provide a more complete experience for students, parents, and tutors.",
+        "cta": "Register interest — Complete",
+        "includes": "Includes everything in Management"
+      },
+      "whiteLabel": {
+        "name": "White Label",
+        "eyebrow": "Your academy's own identity",
+        "description": "For academies that want to deliver an experience under their own identity and strengthen their professional brand.",
+        "cta": "Register interest — White Label",
+        "includes": "Includes everything in Complete"
+      },
+      "enterprise": {
+        "name": "Enterprise",
+        "eyebrow": "Special requirements",
+        "description": "Flexible solutions for large academies and organizations with special operational requirements.",
+        "cta": "Request an enterprise proposal",
+        "price": "Custom quote",
+        "priceNote": "We define scope and pricing around your organization's needs.",
+        "examplesTitle": "Examples we can discuss"
+      }
+    },
+    "card": {
+      "perMonth": "monthly",
+      "perYear": "yearly",
+      "billedAnnually": "Billed annually in one payment",
+      "monthlyEquivalent": "Equivalent to {amount} per month",
+      "regularAnnual": "Regular annual total",
+      "save20": "Save 20%",
+      "seeAllFeatures": "See all features",
+      "hideAllFeatures": "Hide additional features"
+    },
+    "comparison": {
+      "title": "Compare plans in detail",
+      "description": "Review what each plan includes to choose the right level for your academy.",
+      "legendLabel": "Symbol legend",
+      "featureColumn": "Feature",
+      "legend": {
+        "included": "Included",
+        "notIncluded": "Not included",
+        "onRequest": "On request",
+        "custom": "By agreement"
+      },
+      "planHeader": {
+        "management": "Management",
+        "complete": "Complete",
+        "whiteLabel": "White Label",
+        "enterprise": "Enterprise"
+      },
+      "categories": {
+        "academyOperations": "Academy management",
+        "financialManagement": "Financial management",
+        "communicationAutomation": "Communication & automation",
+        "studentParentExperience": "Student & parent experience",
+        "analyticsData": "Analytics & data",
+        "brandingSupport": "Branding & support"
+      }
+    },
+    "features": {
+      "studentManagement": "Student management",
+      "tutorManagement": "Tutor management",
+      "supervisorManagement": "Supervisor management",
+      "groupManagement": "Group management",
+      "scheduling": "Scheduling",
+      "recurringScheduling": "Recurring schedules",
+      "attendance": "Attendance management",
+      "sessionManagement": "Session management",
+      "sessionReports": "Session reports",
+      "trialToSubscriptionPipeline": "Trial-to-subscription pipeline",
+      "studentSubscriptionManagement": "Student subscriptions & financial records",
+      "studentPaymentRecording": "Student payment recording",
+      "overdueRevenueTracking": "Overdue revenue tracking",
+      "revenueReports": "Revenue reports",
+      "expenseManagement": "Expense management",
+      "costCenters": "Cost centers",
+      "tutorEarnings": "Tutor earnings calculation",
+      "teacherPaymentTracking": "Teacher payment tracking",
+      "financialKpis": "Financial KPIs",
+      "multiCurrencySupport": "Multi-currency support",
+      "internalDirectChat": "Internal direct chat",
+      "groupChat": "Group chat",
+      "whatsappConnection": "WhatsApp connection",
+      "whatsappReminders": "WhatsApp reminders",
+      "bulkMessages": "Bulk messages",
+      "deliveryTracking": "Delivery tracking",
+      "automatedSessionReminders": "Automated session reminders",
+      "automatedReportReminders": "Automated report reminders",
+      "pushNotifications": "Push notifications",
+      "studentPortal": "Student portal",
+      "scheduleVisibility": "Schedule visibility",
+      "paymentPlanVisibility": "Payment & plan visibility",
+      "portalSessionReports": "Session reports for students",
+      "homework": "Homework",
+      "assignmentUploads": "Assignment uploads",
+      "recordingLinks": "Recording links",
+      "pwaInstallation": "PWA installation",
+      "operationalDashboard": "Operational dashboard",
+      "tutorPerformanceMetrics": "Tutor performance metrics",
+      "sessionAnalytics": "Session analytics",
+      "revenueExpenseAnalytics": "Revenue & expense analytics",
+      "retentionMetrics": "Retention metrics",
+      "csvExports": "CSV exports",
+      "fullExcelExport": "Full Excel export",
+      "standardAcademyExperience": "Standard academy experience",
+      "academyBranding": "Custom academy branding",
+      "customDomain": "Custom domain",
+      "removeBranding": "Removal of Academiyati branding",
+      "customPwaIdentity": "Custom PWA name & icon",
+      "standardSupport": "Standard support",
+      "prioritySupport": "Priority support",
+      "onboardingMigrationAssistance": "Onboarding & migration assistance",
+      "tutorWorkspace": "Tutor workspace",
+      "homeworkAndAssignments": "Homework & assignments",
+      "studentLearningReports": "Student reports & learning progress",
+      "advancedOperationalAnalytics": "Advanced operational analytics",
+      "whatsappCommunicationManagement": "WhatsApp communication management",
+      "customStudentBranding": "Custom student-facing branding",
+      "dedicatedOnboarding": "Dedicated onboarding & staff training",
+      "customCapacityLimits": "Custom student & tutor limits",
+      "customIntegrationReview": "Custom integration requirements reviewed case by case",
+      "multipleAcademyOperations": "Multiple academy operations assessed case by case",
+      "dedicatedOnboardingImplementation": "Dedicated onboarding & implementation",
+      "specialCommercialArrangements": "Special commercial arrangements"
+    },
+    "faq": {
+      "title": "Pricing FAQ",
+      "items": [
+        {
+          "question": "How does monthly and yearly billing work?",
+          "answer": "Monthly billing charges the plan's monthly price. Yearly billing charges the total for 12 months in one payment with 20% off, and shows the regular annual total for comparison. For example, Complete is 14,390 EGP per year instead of 17,988 EGP."
+        },
+        {
+          "question": "Does registering create a subscription or an account?",
+          "answer": "No. Registering only expresses your interest and shares your academy's details. The Academiyati team will contact you to understand your needs and help you choose the right plan."
+        },
+        {
+          "question": "What does White Label include?",
+          "answer": "White Label includes a custom domain, removal of Academiyati branding, a custom PWA name and icon, custom student-facing branding, priority support, and dedicated onboarding and staff training. Register your interest and our team will contact you to confirm the details and get started."
+        },
+        {
+          "question": "How does WhatsApp communication work?",
+          "answer": "Your academy connects its own WhatsApp number to send reminders, reports, and track message delivery status. Sending depends on the connected number and normal operational limits."
+        },
+        {
+          "question": "Can you migrate my Excel data?",
+          "answer": "Yes. Our team assists with migrating your existing Excel data during onboarding. This is an assisted migration process, not an automatic import. Academy data can also be exported as CSV or requested as a full Excel export."
+        },
+        {
+          "question": "What does Enterprise include?",
+          "answer": "Enterprise scope is defined around your academy's or organization's needs: custom limits, special operational requirements, onboarding and implementation, and suitable commercial arrangements. Share your requirements in the registration form and we will review them with you."
+        }
       ]
     },
-    "fullSuite": {
-      "name": "Complete Suite (Revenue Protection)",
-      "badge": "Recommended ⭐",
-      "description": "The most powerful solution for ambitious academies serving international students, wanting to secure their assets and build a professional brand.",
-      "priceUnit": " / active tutor / month",
-      "yearlyUnit": " / active tutor / year",
-      "features": [
-        "All features from the Management Plan",
-        "Student Portal & Progressive Web App",
-        "Professional automatic Zoom integration (link hiding)",
-        "Monitored internal communication system (prevents student poaching)",
-        "Priority support & staff training"
-      ]
-    },
-    "first20offer": {
-      "title": "🏆 Early Bird Offer – Only 20 spots left!",
-      "description": "Subscribe now and get: 1 month free on registration + 1 extra free month for leaving a review + 40% off the first year."
+    "finalCta": {
+      "title": "Ready to start organizing your academy?",
+      "description": "Tell us about your academy. Our team will contact you to understand your needs and help you choose the right plan.",
+      "button": "Register your interest"
     }
   },
   "howItWorks": {
@@ -370,7 +514,16 @@
       }
     },
     "defaultMessage": "Thank you for registering! We'll contact you soon to schedule your free consultation call.",
-    "success": "Registration Successful"
+    "success": "Registration Successful",
+    "planSelection": {
+      "helper": "Tell us about your academy. Our team will contact you to understand your needs and help you choose the right plan.",
+      "interestNote": "Registering here expresses your interest and lets us contact you. It does not create a paid subscription or activate an account automatically.",
+      "selectedLabel": "Plan of interest",
+      "billing": {
+        "monthly": "Monthly",
+        "annual": "Yearly"
+      }
+    }
   },
   "Dashboard": {
     "title": "Dashboard",
@@ -1443,5 +1596,184 @@
     "iosDescription": "In Safari: tap Share then \"Add to Home Screen\"",
     "install": "Install",
     "close": "Close"
+  },
+  "featuresPage": {
+    "meta": {
+      "title": "Academiyati Features | An operating system for online academies",
+      "description": "Explore Academiyati's features for managing students, tutors, supervisors, schedules, attendance, reports, finances, and communication with students and parents in one place."
+    },
+    "hero": {
+      "badge": "An operating system for online academies",
+      "title": "Everything you need to run your academy in one place",
+      "description": "From managing students and sessions to tracking payments and tutor performance, Academiyati gives you clearer visibility and better control over your academy.",
+      "primaryCta": "Register your interest",
+      "secondaryCta": "View pricing"
+    },
+    "overview": {
+      "eyebrow": "At a glance",
+      "title": "Capabilities built for daily academy operations",
+      "description": "Each part of the system covers a stage of running your academy, from welcoming a student to financial follow-up and reporting.",
+      "sections": [
+        {
+          "title": "Academy management",
+          "description": "Manage students, tutors, supervisors, groups, subscriptions, and each student's journey from registration to renewal.",
+          "bullets": [
+            "Student, tutor, and supervisor profiles",
+            "Groups and student memberships",
+            "Student subscriptions and statuses",
+            "Student journey from trial to subscription"
+          ]
+        },
+        {
+          "title": "Scheduling and session management",
+          "description": "Recurring weekly schedules, session creation, attendance, cancellations, and session monitoring.",
+          "bullets": [
+            "Recurring weekly schedules",
+            "Individual and group session creation",
+            "Attendance and absence tracking",
+            "Upcoming and completed sessions with session reports"
+          ]
+        },
+        {
+          "title": "Financial management",
+          "description": "Revenue, expenses, student dues, subscriptions, renewals, expected and paid tutor earnings, and financial reports.",
+          "bullets": [
+            "Student subscriptions and renewals",
+            "Payment recording and overdue dues",
+            "Revenue, expenses, and cost centers",
+            "Tutor earnings calculations and payment tracking"
+          ]
+        },
+        {
+          "title": "Tutor performance and supervision",
+          "description": "Tutor attendance, session reports, homework grading, performance metrics, and supervisor review.",
+          "bullets": [
+            "Attendance and report review",
+            "Homework tracking and solution grading",
+            "Tutor performance metrics",
+            "Quality supervision tools for supervisors"
+          ]
+        },
+        {
+          "title": "Communication and automation",
+          "description": "Internal chat, WhatsApp connection, automated reminders, parent reports, and message delivery tracking.",
+          "bullets": [
+            "Direct and group chat inside the platform",
+            "Connect your academy's WhatsApp number",
+            "Session and report reminders",
+            "WhatsApp message log and delivery tracking"
+          ]
+        },
+        {
+          "title": "Student and parent experience",
+          "description": "Portal access, schedules, payments, reports, homework, assignments, and session recording links.",
+          "bullets": [
+            "Student portal for schedules, plan, and payments",
+            "Session reports and learning progress",
+            "Homework, solution uploads, and grades",
+            "PWA installation and web push notifications"
+          ]
+        }
+      ]
+    },
+    "roles": {
+      "eyebrow": "An interface for every role",
+      "title": "Everyone sees what they need to work clearly",
+      "description": "An organized experience for every party in the academy, with connected information instead of scattered files and chats.",
+      "items": [
+        {
+          "title": "Academy owners and administrators",
+          "description": "Manage students, tutors, supervisors, groups, schedules, attendance, reports, subscriptions, and finances from one dashboard.",
+          "points": [
+            "Dashboard for alerts and operational tasks",
+            "Track students, groups, and subscriptions",
+            "Attendance, performance, and financial reports"
+          ]
+        },
+        {
+          "title": "Supervisors",
+          "description": "Review sessions and reports, follow up on tutor attendance, and send the team reminders about missing tasks.",
+          "points": [
+            "Review report quality",
+            "Follow attendance and record supervision notes",
+            "Remind tutors about reports and tasks"
+          ]
+        },
+        {
+          "title": "Tutors",
+          "description": "See their schedule and sessions, mark attendance, write reports, upload assignments and grade solutions, and track earnings.",
+          "points": [
+            "Weekly session schedule and recurring schedules",
+            "Attendance, session reports, and homework",
+            "Earnings and payment tracking"
+          ]
+        },
+        {
+          "title": "Students and parents",
+          "description": "View upcoming and live sessions, plan and payments, reports, homework, and session recording links.",
+          "points": [
+            "Session schedule, plan status, and payments",
+            "Session reports and homework",
+            "Install the app and access from mobile"
+          ]
+        }
+      ]
+    },
+    "workflow": {
+      "eyebrow": "How operations connect",
+      "title": "A connected journey from student enrollment to performance visibility",
+      "description": "This workflow illustrates how steps connect in Academiyati, from a student joining to the owner seeing the full picture.",
+      "disclaimer": "This is a simplified illustration of how steps connect in the product, not a claim that every step happens automatically without your team.",
+      "steps": [
+        {
+          "title": "Student enrollment",
+          "description": "Add the student's details to the academy and start tracking their journey."
+        },
+        {
+          "title": "Subscription and scheduling",
+          "description": "Set the plan and group and add sessions and recurring schedules."
+        },
+        {
+          "title": "Session delivery",
+          "description": "Share the meeting link with the student and tutor and run the session on time."
+        },
+        {
+          "title": "Attendance and reports",
+          "description": "Mark attendance, write the session report, and follow up on homework."
+        },
+        {
+          "title": "Financial follow-up",
+          "description": "Record payments and dues and calculate tutor earnings."
+        },
+        {
+          "title": "Visibility and action",
+          "description": "Review metrics and alerts and take action from the owner dashboard."
+        }
+      ]
+    },
+    "ownership": {
+      "eyebrow": "Your data is yours",
+      "title": "Export and flexibility for moving your academy's data",
+      "description": "We help you move from Excel to an organized system while keeping the ability to hold and export your data.",
+      "items": [
+        {
+          "title": "Team-assisted migration",
+          "description": "The Academiyati team assists with migrating your Excel data during onboarding. Migration is an assisted process handled by the team, not an automatic import."
+        },
+        {
+          "title": "Export your data",
+          "description": "Export student and tutor lists as CSV from the dashboard, and request a full Excel export of academy data from the team."
+        },
+        {
+          "title": "CSV and Excel reporting",
+          "description": "Use exported reports to review your data, keep a copy, and return to it when needed."
+        }
+      ]
+    },
+    "finalCta": {
+      "title": "Ready to bring more control to your academy?",
+      "description": "Tell us about your academy. Our team will contact you to understand your needs and help you choose the right plan.",
+      "primaryCta": "Register your interest"
+    }
   }
 }

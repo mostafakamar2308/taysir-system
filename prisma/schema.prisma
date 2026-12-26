@@ -746,6 +746,8 @@ model Lead {
   urgency             String?
   qualificationTier   String?
   qualificationStatus String?
+  selectedPlan        String?
+  billingPeriod       String?
   whatsappMessageId   String?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt

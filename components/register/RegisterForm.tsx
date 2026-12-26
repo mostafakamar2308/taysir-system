@@ -16,6 +16,8 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useTranslations } from "next-intl";
 import { leadSchema, LeadData } from "@/lib/schemas/lead";
+import { PRICING_PLANS, type PlanSelection } from "@/lib/pricing";
+import { Badge } from "@/components/ui/badge";
 
 const COUNTRY_CODES = [
   { code: "2", name: "مصر (+2)" },
@@ -43,10 +45,19 @@ const COUNTRY_CODES = [
 interface RegisterFormProps {
   onSubmit: (data: LeadData) => Promise<void>;
   serverError: string | null;
+  planSelection?: PlanSelection | null;
 }
 
-export function RegisterForm({ onSubmit, serverError }: RegisterFormProps) {
+export function RegisterForm({
+  onSubmit,
+  serverError,
+  planSelection,
+}: RegisterFormProps) {
   const t = useTranslations("register");
+  const tp = useTranslations("pricing");
+  const selectedPlanConfig = planSelection
+    ? PRICING_PLANS.find((plan) => plan.id === planSelection.plan)
+    : undefined;
 
   const {
     register,
@@ -62,7 +73,15 @@ export function RegisterForm({ onSubmit, serverError }: RegisterFormProps) {
 
   const onFormSubmit = async (data: LeadData) => {
     const fullPhone = `+${data.countryCode}${data.phoneNumber}`;
-    await onSubmit({ ...data, phoneNumber: fullPhone });
+    await onSubmit({
+      ...data,
+      phoneNumber: fullPhone,
+      selectedPlan: planSelection?.plan,
+      billingPeriod:
+        planSelection?.plan === "enterprise"
+          ? undefined
+          : planSelection?.billing,
+    });
   };
 
   const renderRadioGroup = (
@@ -109,6 +128,28 @@ export function RegisterForm({ onSubmit, serverError }: RegisterFormProps) {
             {serverError}
           </div>
         )}
+
+        <div className="mb-6 rounded-xl border border-primary/25 bg-primary/5 p-4 text-start">
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            {t("planSelection.helper")}
+          </p>
+          {planSelection && selectedPlanConfig && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-muted-foreground">
+                {t("planSelection.selectedLabel")}
+              </span>
+              <Badge variant="secondary">
+                {tp(`plans.${selectedPlanConfig.translationKey}.name`)}
+              </Badge>
+              {planSelection.billing &&
+                planSelection.plan !== "enterprise" && (
+                  <Badge variant="outline">
+                    {t(`planSelection.billing.${planSelection.billing}`)}
+                  </Badge>
+                )}
+            </div>
+          )}
+        </div>
 
         {/* Section 1: Basic Info */}
         <div className="mb-8">

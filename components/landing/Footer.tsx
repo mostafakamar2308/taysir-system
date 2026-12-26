@@ -4,16 +4,19 @@ import { Mail, Globe, Facebook } from "lucide-react";
 import Link from "next/link";
 import logo from "@/assets/logo-transparent-256.png";
 import Image from "next/image";
+import { buildLocalizedHref, buildRegisterHref } from "@/lib/registerLinks";
 
 const Footer = () => {
   const t = useTranslations();
   const locale = useLocale();
   const isRTL = locale === "ar";
-
-  // Helper to build localized URLs
-  const getLocalizedPath = (path: string) => {
-    return locale === "ar" ? `/ar${path}` : path;
-  };
+  const homeHref = buildLocalizedHref(locale, "/");
+  const featuresHref = buildLocalizedHref(locale, "/features");
+  const privacyHref = buildLocalizedHref(locale, "/privacy");
+  const termsHref = buildLocalizedHref(locale, "/terms");
+  const zoomHref = buildLocalizedHref(locale, "/zoom");
+  const supportHref = buildLocalizedHref(locale, "/support");
+  const registerHref = buildRegisterHref(locale);
 
   return (
     <footer className="bg-foreground text-primary-foreground/80 py-16">
@@ -49,7 +52,7 @@ const Footer = () => {
               <ul className="space-y-2 text-sm">
                 <li>
                   <Link
-                    href="/#"
+                    href={homeHref}
                     className="hover:text-primary transition-colors"
                   >
                     {t("footer.home")}
@@ -57,7 +60,7 @@ const Footer = () => {
                 </li>
                 <li>
                   <Link
-                    href="/#features"
+                    href={featuresHref}
                     className="hover:text-primary transition-colors"
                   >
                     {t("footer.features")}
@@ -65,7 +68,7 @@ const Footer = () => {
                 </li>
                 <li>
                   <Link
-                    href="/#pricing"
+                    href={`${homeHref}#pricing`}
                     className="hover:text-primary transition-colors"
                   >
                     {t("footer.pricing")}
@@ -73,7 +76,7 @@ const Footer = () => {
                 </li>
                 <li>
                   <Link
-                    href="/register"
+                    href={registerHref}
                     className="hover:text-primary transition-colors"
                   >
                     {t("footer.register")}
@@ -82,25 +85,25 @@ const Footer = () => {
               </ul>
               <div className="flex flex-col gap-2 justify-center gap-x-6 gap-y-2 mt-10 text-sm text-primary-foreground/50">
                 <Link
-                  href={getLocalizedPath("/privacy")}
+                  href={privacyHref}
                   className="hover:text-primary transition-colors"
                 >
                   {isRTL ? "سياسة الخصوصية" : "Privacy Policy"}
                 </Link>
                 <Link
-                  href={getLocalizedPath("/terms")}
+                  href={termsHref}
                   className="hover:text-primary transition-colors"
                 >
                   {isRTL ? "شروط الخدمة" : "Terms of Service"}
                 </Link>
                 <Link
-                  href={getLocalizedPath("/zoom")}
+                  href={zoomHref}
                   className="hover:text-primary transition-colors"
                 >
                   {isRTL ? "دليل تكامل Zoom" : "Zoom Integration Guide"}
                 </Link>
                 <Link
-                  href={getLocalizedPath("/support")}
+                  href={supportHref}
                   className="hover:text-primary transition-colors"
                 >
                   {isRTL ? "الدعم" : "Support"}

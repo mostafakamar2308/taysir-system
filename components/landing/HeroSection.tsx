@@ -6,11 +6,13 @@ import { Button } from "@/components/ui/button";
 import dashboardImage from "@/assets/dashboard-hero.webp";
 import Image from "next/image";
 import Link from "next/link";
+import { buildRegisterHref } from "@/lib/registerLinks";
 
 const HeroSection = () => {
   const t = useTranslations();
   const locale = useLocale();
   const isRTL = locale === "ar";
+  const registerHref = buildRegisterHref(locale);
 
   return (
     <section className="relative min-h-[80vh] flex items-center overflow-hidden pt-10 md:pt-30 pb-10">
@@ -48,7 +50,7 @@ const HeroSection = () => {
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center md:items-center">
-            <Link href="/register">
+            <Link href={registerHref}>
               <Button
                 size="lg"
                 className="bg-primary w-full md:w-fit text-primary-foreground shadow-primary text-base px-8 py-6 hover:opacity-90 transition-opacity"

@@ -5,6 +5,7 @@ import db from "@/lib/prisma";
 import { whatsappQueue } from "@/lib/queue/whatsappQueue";
 import { constructWhatsAppMessage } from "@/lib/whatsapp-templates";
 import { withResult, fail } from "@/lib/action-result";
+import { parsePlanSelection, type PlanSelection } from "@/lib/pricing";
 
 const SYSTEM_ACADEMY_ID = parseInt(process.env.SYSTEM_ACADEMY_ID || "1", 10);
 
@@ -17,6 +18,34 @@ const transporter = nodemailer.createTransport({
     pass: process.env.GMAIL_APP_PASSWORD,
   },
 });
+
+const planInterestLabels: Record<string, string> = {
+  management: "باقة الإدارة",
+  complete: "الباقة المتكاملة",
+  "white-label": "باقة الهوية الكاملة",
+  enterprise: "حلول المؤسسات",
+};
+
+const billingInterestLabels: Record<string, string> = {
+  monthly: "شهري",
+  annual: "سنوي",
+};
+
+function describePlanInterest(selection: PlanSelection | null): {
+  plan: string;
+  billing: string;
+} {
+  if (!selection) {
+    return { plan: "غير محدد", billing: "غير محدد" };
+  }
+
+  return {
+    plan: `${planInterestLabels[selection.plan] || selection.plan} (${selection.plan})`,
+    billing: selection.billing
+      ? `${billingInterestLabels[selection.billing] || selection.billing} (${selection.billing})`
+      : "غير محدد",
+  };
+}
 
 function determineTier(teacherCount: string): "A" | "B" | "C" {
   switch (teacherCount) {
@@ -38,6 +67,10 @@ export const registerLead = withResult(async (data: unknown) => {
   }
 
   const leadData = result.data;
+  const planSelection = parsePlanSelection(
+    leadData.selectedPlan,
+    leadData.billingPeriod,
+  );
 
   const tier = determineTier(leadData.teacherCount);
   const qualificationStatus = tier === "C" ? "rejected" : "qualified";
@@ -56,6 +89,8 @@ export const registerLead = withResult(async (data: unknown) => {
         biggestChallenge: leadData.biggestChallenge,
         qualificationTier: tier,
         qualificationStatus,
+        selectedPlan: planSelection?.plan ?? null,
+        billingPeriod: planSelection?.billing ?? null,
       },
     });
 
@@ -91,7 +126,7 @@ export const registerLead = withResult(async (data: unknown) => {
       message: messageText,
     });
 
-    const text = await sendAdminEmail(leadData);
+    const text = await sendAdminEmail(leadData, planSelection);
     // Send Whatsapp Reminder to ADMIN
     await whatsappQueue.add("whatsapp-messages", {
       academyId: SYSTEM_ACADEMY_ID,
@@ -107,9 +142,13 @@ export const registerLead = withResult(async (data: unknown) => {
   }
 });
 
-const sendAdminEmail = async (leadData: LeadData) => {
+const sendAdminEmail = async (
+  leadData: LeadData,
+  planSelection: PlanSelection | null,
+) => {
   const adminEmail = process.env.ADMIN_EMAIL || "mostafakamar.dev@gmail.com";
   const subject = `🔔 جديد في قائمة الانتظار: ${leadData.fullName}`;
+  const interest = describePlanInterest(planSelection);
   const text = `
 معلومات المسجل:
 - الاسم: ${leadData.fullName}
@@ -117,6 +156,8 @@ const sendAdminEmail = async (leadData: LeadData) => {
 - اسم الأكاديمية: ${leadData.academyName}
 - حجم الأكاديمية: ${leadData.teacherCount || "غير محدد"}
 - الطريقة الحالية: ${leadData.currentMethod || "غير محدد"}
+- الباقة المهتم بها: ${interest.plan}
+- تفضيل الفوترة: ${interest.billing}
 - تاريخ التسجيل: ${new Date().toLocaleString("ar-EG")}
 
 تواصل الآن:
@@ -131,6 +172,8 @@ const sendAdminEmail = async (leadData: LeadData) => {
         <li><strong>اسم الأكاديمية:</strong> ${leadData.academyName}</li>
         <li><strong>حجم الأكاديمية:</strong> ${leadData.teacherCount || "غير محدد"}</li>
         <li><strong>الطريقة الحالية:</strong> ${leadData.currentMethod || "غير محدد"}</li>
+        <li><strong>الباقة المهتم بها:</strong> ${interest.plan}</li>
+        <li><strong>تفضيل الفوترة:</strong> ${interest.billing}</li>
         <li><strong>تاريخ التسجيل:</strong> ${new Date().toLocaleString("ar-EG")}</li>
       </ul>
       <p>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BILLING_PERIODS, PLAN_IDS } from "@/lib/pricing";
 
 export const leadSchema = z.object({
   fullName: z.string().min(2, "الاسم مطلوب"),
@@ -19,6 +20,8 @@ export const leadSchema = z.object({
     "schedule-chaos",
     "professional-appearance",
   ]),
+  selectedPlan: z.enum(PLAN_IDS).optional().catch(undefined),
+  billingPeriod: z.enum(BILLING_PERIODS).optional().catch(undefined),
 });
 
 export type LeadData = z.infer<typeof leadSchema>;

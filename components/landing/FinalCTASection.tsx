@@ -3,12 +3,14 @@ import { useLocale, useTranslations } from "next-intl";
 import { motion } from "framer-motion";
 import { ArrowLeft, Feather } from "lucide-react";
 import Link from "next/link";
+import { buildRegisterHref } from "@/lib/registerLinks";
 
 const FinalCTASection = () => {
   const t = useTranslations();
 
   const locale = useLocale();
   const isRTL = locale === "ar";
+  const registerHref = buildRegisterHref(locale);
 
   return (
     <section className="py-20 md:py-28 relative overflow-hidden">
@@ -43,7 +45,7 @@ const FinalCTASection = () => {
           </div> */}
 
           <Link
-            href={"/register"}
+            href={registerHref}
             type="submit"
             className="bg-gold flex items-center justify-center w-fit mx-auto rounded-xl text-gold-foreground hover:bg-gold/90 shadow-gold py-4 px-6"
           >
