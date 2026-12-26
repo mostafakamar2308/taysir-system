@@ -1,7 +1,6 @@
 export const PLAN_IDS = [
   "management",
   "complete",
-  "white-label",
   "enterprise",
 ] as const;
 
@@ -13,12 +12,13 @@ export type BillingPeriod = (typeof BILLING_PERIODS)[number];
 
 export const ANNUAL_DISCOUNT_RATE = 0.2;
 export const ANNUAL_MONTHS = 12;
+export const TRIAL_DURATION_DAYS = 7;
 
 export type PlanAvailability = "available" | "custom";
 
 export interface PricingPlanConfig {
   id: PlanId;
-  translationKey: "management" | "complete" | "whiteLabel" | "enterprise";
+  translationKey: "management" | "complete" | "enterprise";
   monthlyPrice: number | null;
   featured: boolean;
   availability: PlanAvailability;
@@ -38,6 +38,7 @@ export const PRICING_PLANS: PricingPlanConfig[] = [
     cardFeatures: [
       "studentManagement",
       "tutorManagement",
+      "coreTutorWorkspace",
       "recurringScheduling",
       "attendance",
       "sessionReports",
@@ -76,23 +77,6 @@ export const PRICING_PLANS: PricingPlanConfig[] = [
       "whatsappCommunicationManagement",
       "deliveryTracking",
     ],
-  },
-  {
-    id: "white-label",
-    translationKey: "whiteLabel",
-    monthlyPrice: 1999,
-    featured: false,
-    availability: "available",
-    includes: "complete",
-    cardFeatures: [
-      "customDomain",
-      "removeBranding",
-      "customPwaIdentity",
-      "customStudentBranding",
-      "prioritySupport",
-      "dedicatedOnboarding",
-    ],
-    extraFeatures: [],
   },
   {
     id: "enterprise",
@@ -140,28 +124,18 @@ export interface ComparisonCategoryConfig {
 const allIncluded: Record<PlanId, ComparisonAvailability> = {
   management: "included",
   complete: "included",
-  "white-label": "included",
   enterprise: "included",
 };
 
 const completeAndAbove: Record<PlanId, ComparisonAvailability> = {
   management: "notIncluded",
   complete: "included",
-  "white-label": "included",
   enterprise: "included",
-};
-
-const brandingAndSupport: Record<PlanId, ComparisonAvailability> = {
-  management: "notIncluded",
-  complete: "notIncluded",
-  "white-label": "included",
-  enterprise: "custom",
 };
 
 const onRequestAll: Record<PlanId, ComparisonAvailability> = {
   management: "onRequest",
   complete: "onRequest",
-  "white-label": "onRequest",
   enterprise: "onRequest",
 };
 
@@ -171,6 +145,8 @@ export const COMPARISON_CATEGORIES: ComparisonCategoryConfig[] = [
     features: [
       { id: "studentManagement", availability: allIncluded },
       { id: "tutorManagement", availability: allIncluded },
+      { id: "coreTutorWorkspace", availability: allIncluded },
+      { id: "tutorWorkspace", availability: completeAndAbove },
       { id: "supervisorManagement", availability: completeAndAbove },
       { id: "groupManagement", availability: allIncluded },
       { id: "scheduling", availability: allIncluded },
@@ -211,7 +187,7 @@ export const COMPARISON_CATEGORIES: ComparisonCategoryConfig[] = [
     ],
   },
   {
-    id: "studentParentExperience",
+    id: "studentExperience",
     features: [
       { id: "studentPortal", availability: completeAndAbove },
       { id: "scheduleVisibility", availability: completeAndAbove },
@@ -236,18 +212,10 @@ export const COMPARISON_CATEGORIES: ComparisonCategoryConfig[] = [
     ],
   },
   {
-    id: "brandingSupport",
+    id: "supportAndOnboarding",
     features: [
       { id: "standardAcademyExperience", availability: allIncluded },
-      { id: "academyBranding", availability: brandingAndSupport },
-      { id: "customDomain", availability: brandingAndSupport },
-      { id: "removeBranding", availability: brandingAndSupport },
-      { id: "customPwaIdentity", availability: brandingAndSupport },
       { id: "standardSupport", availability: allIncluded },
-      {
-        id: "prioritySupport",
-        availability: brandingAndSupport,
-      },
       { id: "onboardingMigrationAssistance", availability: allIncluded },
     ],
   },

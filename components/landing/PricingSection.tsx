@@ -16,8 +16,7 @@ import { cn } from "@/lib/utils";
 export default function PricingSection() {
   const t = useTranslations("pricing");
   const locale = useLocale();
-  const [billingPeriod, setBillingPeriod] =
-    useState<BillingPeriod>("monthly");
+  const [billingPeriod, setBillingPeriod] = useState<BillingPeriod>("monthly");
 
   return (
     <section id="pricing" className="relative overflow-hidden py-20 md:py-28">
@@ -40,14 +39,11 @@ export default function PricingSection() {
             {t("intro.description")}
           </p>
           <div className="mt-7">
-            <BillingToggle
-              value={billingPeriod}
-              onChange={setBillingPeriod}
-            />
+            <BillingToggle value={billingPeriod} onChange={setBillingPeriod} />
           </div>
         </motion.div>
 
-        <div className="grid items-stretch gap-6 pt-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid items-stretch gap-6 pt-3 md:grid-cols-2 xl:grid-cols-3">
           {PRICING_PLANS.map((plan, index) => (
             <PricingCard
               key={plan.id}
@@ -80,10 +76,7 @@ export default function PricingSection() {
             <Link href={buildRegisterHref(locale)}>
               {t("finalCta.button")}
               <ArrowLeft
-                className={cn(
-                  "h-4 w-4",
-                  locale !== "ar" && "rotate-180",
-                )}
+                className={cn("h-4 w-4", locale !== "ar" && "rotate-180")}
                 aria-hidden="true"
               />
             </Link>

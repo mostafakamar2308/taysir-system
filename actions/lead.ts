@@ -22,7 +22,6 @@ const transporter = nodemailer.createTransport({
 const planInterestLabels: Record<string, string> = {
   management: "باقة الإدارة",
   complete: "الباقة المتكاملة",
-  "white-label": "باقة الهوية الكاملة",
   enterprise: "حلول المؤسسات",
 };
 

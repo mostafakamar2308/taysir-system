@@ -335,8 +335,8 @@ export default async function ZoomIntegrationGuidePage({
             <div className="prose prose-stone dark:prose-invert max-w-none">
               <p className="lead text-muted-foreground">
                 {locale === "ar"
-                  ? "من خلال ربط حساب Zoom الخاص بك بمنصتنا، يمكنك أتمتة عمليات الأكاديمية الفردية الخاصة بك. يقوم تكاملنا تلقائياً بإنشاء روابط اجتماعات Zoom آمنة عند جدولة جلسة، ويخفي الروابط المباشرة من بوابة الطلاب لحماية أعمالك، ويسمح للمعلمين ببدء الجلسات مباشرة من لوحة التحكم الخاصة بهم."
-                  : "By connecting your Zoom account to our platform, you can automate your 1-on-1 academy operations. Our integration automatically generates secure Zoom meeting links when a session is scheduled, hides the direct links from the student portal to protect your business, and allows tutors to start sessions directly from their dashboard."}
+                  ? "من خلال ربط حساب Zoom الخاص بك بمنصتنا، يمكنك تنظيم عمليات الأكاديمية الفردية الخاصة بك. يقوم تكاملنا بإنشاء روابط اجتماعات Zoom آمنة عند جدولة جلسة، ويعرض روابط الانضمام داخل المنصة، ويسمح للمعلمين ببدء الجلسات مباشرة من لوحة التحكم الخاصة بهم."
+                  : "By connecting your Zoom account to our platform, you can organize your 1-on-1 academy operations. Our integration generates secure Zoom meeting links when a session is scheduled, makes join links available inside the platform, and allows tutors to start sessions directly from their dashboard."}
               </p>
 
               {sections.map((section, idx) => (

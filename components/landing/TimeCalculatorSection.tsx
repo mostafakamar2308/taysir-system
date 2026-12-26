@@ -28,7 +28,7 @@ const TimeCalculatorSection = () => {
     const hours = [
       Math.round(students * 0.08 + branches * 1), // payment notices
       Math.round(teachers * 0.5 + branches * 1), // schedule coordination
-      Math.round(students * 0.04), // parent reports
+      Math.round(students * 0.04), // progress reports
       Math.round(teachers * 0.3 + students * 0.02), // attendance tracking
       Math.round(branches * 2 + teachers * 0.2), // financial reports
       Math.round(students * 0.03 + teachers * 0.2), // registration & inquiries

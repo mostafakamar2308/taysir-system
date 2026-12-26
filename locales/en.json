@@ -52,8 +52,8 @@
       "label": "Your Day with Academiyati",
       "items": [
         "Just 30 minutes of oversight",
-        "An automated system that never errs",
-        "Organized communication automatically",
+        "An organized system with records in one place",
+        "Structured internal communication",
         "Clear expansion opportunities"
       ]
     },
@@ -101,7 +101,7 @@
       {
         "time": "6 AM",
         "title": "One notification",
-        "content": "You wake up to: 'Everything is under control.' The system handled all arrangements overnight",
+        "content": "You wake up to: 'Everything is under control.' Your records and reminders are organized, and you know what needs your attention",
         "emoji": "🌅",
         "emoji2": "✅",
         "period": "Dawn - A Calm Start"
@@ -116,8 +116,8 @@
       },
       {
         "time": "2 PM",
-        "title": "Registration in 5 minutes",
-        "content": "A parent calls, you send the auto-registration link, booking and payment confirmation done in minutes",
+        "title": "A new inquiry handled calmly",
+        "content": "A parent calls, you quickly check available sessions, book the trial session, and know what follow-up is needed",
         "emoji": "🚪",
         "emoji2": "✅",
         "period": "Noon - Welcoming Opportunities"
@@ -125,7 +125,7 @@
       {
         "time": "9 PM",
         "title": "You sleep peacefully",
-        "content": "You know your academy grew 30% this month, and you spent the day as a leader, not a paper manager",
+        "content": "You know where your academy stands this month, and you spent the day as a leader, not a paper manager",
         "emoji": "😊",
         "emoji2": "📈",
         "period": "Evening - Achievement"
@@ -162,35 +162,35 @@
     "items": [
       {
         "title": "Student Portal & PWA App",
-        "description": "A cutting-edge, fast web app that allows students and parents to log in, follow schedules, and review reports from any device easily."
+        "description": "A fast web app that lets students log in to follow their schedule and review reports from any device."
       },
       {
         "title": "Monitored Internal Communication (Academy Fortress)",
-        "description": "Direct communication between students and teachers only inside the platform, fully supervised and monitored by management, preventing personal number exchanges and eliminating student poaching forever."
+        "description": "Direct student-teacher chat stays inside the platform with academy oversight, reducing the need to share personal contact details."
       },
       {
-        "title": "Smart Schedule",
-        "description": "Adapts flexibly to any sudden schedule changes, automatically notifying the teacher, student, and management with zero manual intervention."
+        "title": "Organized Schedules & Reminders",
+        "description": "Recurring schedules and automated pre-session reminders for tutors and students keep timetables organized; changes appear on the timetable."
       },
       {
         "title": "Dedicated Interfaces for All Parties",
-        "description": "An organized work environment with separate, customized interfaces for: academy manager, teacher, and now the student."
+        "description": "An organized work environment with separate, customized interfaces for the academy manager, teacher, and student."
       },
       {
-        "title": "Automated Financial System",
-        "description": "Tracks student payments precisely, calculates teacher salaries instantly based on sessions, and issues comprehensive financial reports (LTV, CAC, Cashflow)."
+        "title": "Financial Records & Reports",
+        "description": "Tracks student payments and dues, calculates tutor earnings from recorded sessions, and provides revenue, expense, and financial reports."
       },
       {
-        "title": "Smart WhatsApp Communication",
-        "description": "Automatically sends monthly performance reports and important alerts to parents via WhatsApp to ensure maximum satisfaction and commitment."
+        "title": "Reliable WhatsApp Reminders",
+        "description": "Sends session reminders and tracks message delivery status through your academy's connected WhatsApp number."
       },
       {
         "title": "Dashboard & Performance Tracking",
         "description": "One screen gives you a complete view of student attendance rates, teacher commitment, and key performance indicators (KPIs) for your academy."
       },
       {
-        "title": "Automatic Performance Reports",
-        "description": "An automatic reminder system that prompts teachers to prepare detailed performance reports immediately after sessions to document the student's learning journey with zero administrative effort."
+        "title": "Daily Report Reminders",
+        "description": "A daily automatic reminder prompts teachers to prepare detailed performance reports to document each student's learning journey without extra administrative effort."
       },
       {
         "title": "Online Session Links",
@@ -216,7 +216,7 @@
         "label": "Coordinating schedules & classes with teachers"
       },
       {
-        "label": "Preparing & sending parent progress reports"
+        "label": "Preparing & sending progress reports"
       },
       {
         "label": "Manually recording attendance & absences"
@@ -254,16 +254,9 @@
       "complete": {
         "name": "Complete",
         "eyebrow": "Best for growing academies",
-        "description": "Everything needed to operate a growing online academy and provide a more complete experience for students, parents, and tutors.",
+        "description": "Everything needed to operate a growing online academy and provide a more complete experience for students and tutors.",
         "cta": "Register interest — Complete",
         "includes": "Includes everything in Management"
-      },
-      "whiteLabel": {
-        "name": "White Label",
-        "eyebrow": "Your academy's own identity",
-        "description": "For academies that want to deliver an experience under their own identity and strengthen their professional brand.",
-        "cta": "Register interest — White Label",
-        "includes": "Includes everything in Complete"
       },
       "enterprise": {
         "name": "Enterprise",
@@ -299,16 +292,15 @@
       "planHeader": {
         "management": "Management",
         "complete": "Complete",
-        "whiteLabel": "White Label",
         "enterprise": "Enterprise"
       },
       "categories": {
         "academyOperations": "Academy management",
         "financialManagement": "Financial management",
         "communicationAutomation": "Communication & automation",
-        "studentParentExperience": "Student & parent experience",
+        "studentExperience": "Student experience",
         "analyticsData": "Analytics & data",
-        "brandingSupport": "Branding & support"
+        "supportAndOnboarding": "Support & onboarding"
       }
     },
     "features": {
@@ -357,25 +349,19 @@
       "csvExports": "CSV exports",
       "fullExcelExport": "Full Excel export",
       "standardAcademyExperience": "Standard academy experience",
-      "academyBranding": "Custom academy branding",
-      "customDomain": "Custom domain",
-      "removeBranding": "Removal of Academiyati branding",
-      "customPwaIdentity": "Custom PWA name & icon",
       "standardSupport": "Standard support",
-      "prioritySupport": "Priority support",
       "onboardingMigrationAssistance": "Onboarding & migration assistance",
-      "tutorWorkspace": "Tutor workspace",
+      "tutorWorkspace": "Enhanced tutor workspace (homework, reports & analytics)",
       "homeworkAndAssignments": "Homework & assignments",
       "studentLearningReports": "Student reports & learning progress",
       "advancedOperationalAnalytics": "Advanced operational analytics",
       "whatsappCommunicationManagement": "WhatsApp communication management",
-      "customStudentBranding": "Custom student-facing branding",
-      "dedicatedOnboarding": "Dedicated onboarding & staff training",
       "customCapacityLimits": "Custom student & tutor limits",
       "customIntegrationReview": "Custom integration requirements reviewed case by case",
       "multipleAcademyOperations": "Multiple academy operations assessed case by case",
-      "dedicatedOnboardingImplementation": "Dedicated onboarding & implementation",
-      "specialCommercialArrangements": "Special commercial arrangements"
+      "dedicatedOnboardingImplementation": "Onboarding & implementation needs assessed case by case",
+      "specialCommercialArrangements": "Special commercial arrangements",
+      "coreTutorWorkspace": "Core tutor workspace (sessions, attendance & earnings)"
     },
     "faq": {
       "title": "Pricing FAQ",
@@ -389,8 +375,8 @@
           "answer": "No. Registering only expresses your interest and shares your academy's details. The Academiyati team will contact you to understand your needs and help you choose the right plan."
         },
         {
-          "question": "What does White Label include?",
-          "answer": "White Label includes a custom domain, removal of Academiyati branding, a custom PWA name and icon, custom student-facing branding, priority support, and dedicated onboarding and staff training. Register your interest and our team will contact you to confirm the details and get started."
+          "question": "How does the trial work?",
+          "answer": "Our team starts a 7-day trial on the plan we agree on. We do not collect payment online: if you decide to continue, payment is arranged manually. If you choose not to continue after 7 days, the Academy Admin keeps read-only dashboard access and can contact support."
         },
         {
           "question": "How does WhatsApp communication work?",
@@ -402,7 +388,7 @@
         },
         {
           "question": "What does Enterprise include?",
-          "answer": "Enterprise scope is defined around your academy's or organization's needs: custom limits, special operational requirements, onboarding and implementation, and suitable commercial arrangements. Share your requirements in the registration form and we will review them with you."
+          "answer": "Enterprise scope is defined around your academy's or organization's needs: custom capacity limits, special operational requirements, onboarding, implementation, or integration needs reviewed case by case, and suitable commercial arrangements. Share your requirements in the registration form and we will review them with you."
         }
       ]
     },
@@ -426,8 +412,8 @@
         "day": "Day 2"
       },
       {
-        "title": "Full 30-day trial",
-        "description": "Experience the full system with no charges or restrictions",
+        "title": "7-day assisted trial",
+        "description": "Our team starts a 7-day trial on the plan we agree on. If you decide to continue, payment is arranged manually; otherwise, the Academy Admin keeps read-only access and can contact support.",
         "day": "Week 1"
       },
       {
@@ -444,7 +430,7 @@
   },
   "finalCta": {
     "title": "Before you close this page...",
-    "story": "Imagine: a month from now, you'll open your eyes to a calm morning. You know your academy runs itself, and your time is yours again. This isn't a dream — it's a decision.",
+    "story": "Imagine: a month from now, you'll open your eyes to a calm morning. You know your academy's operations are organized, and your time is yours again. This isn't a dream — it's a decision.",
     "subtitle": "Decide now to write the next chapter of your story.",
     "waitlistCount": "Join 20+ directors already on the waitlist",
     "placeholder": "Your email address",
@@ -1600,7 +1586,7 @@
   "featuresPage": {
     "meta": {
       "title": "Academiyati Features | An operating system for online academies",
-      "description": "Explore Academiyati's features for managing students, tutors, supervisors, schedules, attendance, reports, finances, and communication with students and parents in one place."
+      "description": "Explore Academiyati's features for managing students, tutors, supervisors, schedules, attendance, reports, finances, and communication with students in one place."
     },
     "hero": {
       "badge": "An operating system for online academies",
@@ -1656,7 +1642,7 @@
         },
         {
           "title": "Communication and automation",
-          "description": "Internal chat, WhatsApp connection, automated reminders, parent reports, and message delivery tracking.",
+          "description": "Internal chat, WhatsApp connection, automated reminders, and message delivery tracking.",
           "bullets": [
             "Direct and group chat inside the platform",
             "Connect your academy's WhatsApp number",
@@ -1665,7 +1651,7 @@
           ]
         },
         {
-          "title": "Student and parent experience",
+          "title": "Student experience",
           "description": "Portal access, schedules, payments, reports, homework, assignments, and session recording links.",
           "bullets": [
             "Student portal for schedules, plan, and payments",
@@ -1709,7 +1695,7 @@
           ]
         },
         {
-          "title": "Students and parents",
+          "title": "Students",
           "description": "View upcoming and live sessions, plan and payments, reports, homework, and session recording links.",
           "points": [
             "Session schedule, plan status, and payments",
