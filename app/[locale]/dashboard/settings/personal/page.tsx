@@ -1,16 +1,16 @@
 import db from "@/lib/prisma";
-import { getTokenFromCookie, verifyToken } from "@/lib/jwt";
+import { getCurrentActor } from "@/lib/authorization";
 import { redirect } from "next/navigation";
 import ProfileClient from "@/components/dashboard/settings/personal/viewer";
+import { getAcademyEntitlements } from "@/lib/entitlements";
+import { Role } from "@/types/user";
 
 export default async function ProfilePage() {
-  const token = await getTokenFromCookie();
-  if (!token) redirect("/login");
-  const payload = verifyToken(token);
-  if (!payload) redirect("/login");
+  const actor = await getCurrentActor();
+  if (!actor) redirect("/login");
 
   const user = await db.user.findUnique({
-    where: { id: payload.id },
+    where: { id: actor.id },
     select: {
       id: true,
       name: true,
@@ -33,5 +33,16 @@ export default async function ProfilePage() {
     preferredLanguage: user.preferredLanguage || "ar",
   };
 
-  return <ProfileClient user={transformed} />;
+  const canUsePush =
+    actor.role === Role.SuperAdmin
+      ? true
+      : actor.academyId
+        ? (await getAcademyEntitlements(actor.academyId)).features.has(
+            "pushNotifications",
+          )
+        : false;
+
+  return (
+    <ProfileClient user={transformed} canUsePushNotifications={canUsePush} />
+  );
 }

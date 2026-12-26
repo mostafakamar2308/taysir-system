@@ -50,6 +50,15 @@ interface AdminDashboardClientProps {
     adminPhone: string | null;
     endDate: Date | null;
     planName: string | null;
+    isTrial: boolean;
+  }[];
+  expiredTrials: {
+    id: number;
+    name: string;
+    adminName: string | null;
+    adminPhone: string | null;
+    trialEndsAt: Date | null;
+    planName: string | null;
   }[];
   academiesExceeding: {
     id: number;
@@ -74,6 +83,7 @@ export default function AdminDashboardClient({
   stats,
   monthlyRevenue,
   nearEndAcademies,
+  expiredTrials,
   academiesExceeding,
   recentAcademies,
 }: AdminDashboardClientProps) {
@@ -202,9 +212,10 @@ export default function AdminDashboardClient({
                       <p className="font-medium">{a.name}</p>
                       <p className="text-sm text-muted-foreground">
                         {a.planName || "بدون خطة"}
+                        {a.isTrial ? " (تجربة)" : ""}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        تنتهي {dayjs(a.endDate).format("DD/MM/YYYY")}
+                        تنتهي {a.endDate ? dayjs(a.endDate).format("DD/MM/YYYY") : "—"}
                       </p>
                     </div>
                     <div className="flex gap-1">
@@ -215,7 +226,67 @@ export default function AdminDashboardClient({
                           onClick={() =>
                             handleWhatsApp(
                               a.adminPhone,
-                              `مرحباً، نود إعلامك بأن اشتراك أكاديميتك ${a.name} سينتهي قريباً.`,
+                              a.isTrial
+                                ? `مرحباً، نود إعلامك بأن الفترة التجريبية لأكاديميتك ${a.name} ستنتهي قريباً. تواصل معنا لتفعيل الاشتراك.`
+                                : `مرحباً، نود إعلامك بأن اشتراك أكاديميتك ${a.name} سينتهي قريباً.`,
+                            )
+                          }
+                        >
+                          <MessageSquare className="h-4 w-4" />
+                        </Button>
+                      )}
+                      <Button variant="ghost" size="icon" asChild>
+                        <Link href={`/ar/dashboard/admin/academies/${a.id}`}>
+                          <Eye className="h-4 w-4" />
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Expired Trials */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-red-600" />
+              تجارب منتهية (للقراءة فقط)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {expiredTrials.length === 0 ? (
+              <p className="text-muted-foreground">لا توجد تجارب منتهية</p>
+            ) : (
+              <div className="space-y-3">
+                {expiredTrials.map((a) => (
+                  <div
+                    key={a.id}
+                    className="flex items-center justify-between p-3 border rounded-lg"
+                  >
+                    <div>
+                      <p className="font-medium">{a.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {a.planName || "بدون خطة"} — {a.adminName || "—"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        انتهت التجربة{" "}
+                        {a.trialEndsAt
+                          ? dayjs(a.trialEndsAt).format("DD/MM/YYYY")
+                          : "—"}
+                      </p>
+                    </div>
+                    <div className="flex gap-1">
+                      {a.adminPhone && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() =>
+                            handleWhatsApp(
+                              a.adminPhone,
+                              `مرحباً، انتهت الفترة التجريبية لأكاديميتك ${a.name}. الحساب الآن للقراءة فقط؛ يرجى التواصل معنا لتفعيل الاشتراك.`,
                             )
                           }
                         >

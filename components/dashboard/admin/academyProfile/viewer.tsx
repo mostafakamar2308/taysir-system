@@ -25,6 +25,7 @@ import { updateAcademySchedulingSettings } from "@/actions/academySettings";
 import {
   setAcademySubscription,
   clearAcademySubscription,
+  startAcademyTrial,
 } from "@/actions/academy";
 import { useRouter } from "next/navigation";
 import {
@@ -65,6 +66,9 @@ interface AcademyProfileProps {
     } | null;
     saasPlanStartDate: Date | null;
     saasPlanEndDate: Date | null;
+    isTrial: boolean;
+    trialStartedAt: Date | null;
+    trialEndsAt: Date | null;
   };
   academyId: number;
   featureUsage: { feature: string; count: number }[];
@@ -93,6 +97,7 @@ export default function AcademyProfileClient({
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [subDialog, setSubDialog] = useState(false);
+  const [subMode, setSubMode] = useState<"paid" | "trial">("paid");
   const [subSaving, setSubSaving] = useState(false);
   const [clearLoading, setClearLoading] = useState(false);
   const [subForm, setSubForm] = useState({
@@ -100,12 +105,22 @@ export default function AcademyProfileClient({
     startDate: "",
     endDate: "",
   });
+  const trialEndDate =
+    academy.trialEndsAt ??
+    (academy.trialStartedAt
+      ? dayjs(academy.trialStartedAt).add(7, "day").toDate()
+      : null);
   const isTrialActive =
-    academy.saasPlanEndDate && dayjs().isBefore(dayjs(academy.saasPlanEndDate));
+    academy.isTrial && trialEndDate && dayjs().isBefore(dayjs(trialEndDate));
+  const isTrialExpired =
+    academy.isTrial && trialEndDate && !dayjs().isBefore(dayjs(trialEndDate));
   const isExpired =
-    academy.saasPlanEndDate && dayjs().isAfter(dayjs(academy.saasPlanEndDate));
+    !academy.isTrial &&
+    academy.saasPlanEndDate &&
+    dayjs().isAfter(dayjs(academy.saasPlanEndDate));
 
-  const openSubDialog = () => {
+  const openSubDialog = (mode: "paid" | "trial" = "paid") => {
+    setSubMode(mode);
     setSubForm({
       saasPlanId: String(academy.saasPlan?.id ?? ""),
       startDate: dayjs(academy.saasPlanStartDate ?? new Date()).format(
@@ -122,14 +137,21 @@ export default function AcademyProfileClient({
     if (!subForm.saasPlanId) return;
     setSubSaving(true);
     try {
-      const res = await setAcademySubscription(academyId, {
-        saasPlanId: parseInt(subForm.saasPlanId),
-        startDate: subForm.startDate,
-        endDate: subForm.endDate,
-      });
+      const res =
+        subMode === "trial"
+          ? await startAcademyTrial(academyId, {
+              saasPlanId: parseInt(subForm.saasPlanId),
+            })
+          : await setAcademySubscription(academyId, {
+              saasPlanId: parseInt(subForm.saasPlanId),
+              startDate: subForm.startDate,
+              endDate: subForm.endDate,
+            });
       if (!res.ok) throw new Error(res.error);
       setSubDialog(false);
-      toast({ title: "تم تحديث الاشتراك" });
+      toast({
+        title: subMode === "trial" ? "تم بدء الفترة التجريبية" : "تم تحديث الاشتراك",
+      });
       router.refresh();
     } catch (err) {
       if (err instanceof Error)
@@ -301,10 +323,23 @@ export default function AcademyProfileClient({
         <CardHeader>
           <div className="flex items-center justify-between">
             <CardTitle className="text-base">المشرف والخطة</CardTitle>
-            <Button variant="outline" size="sm" onClick={openSubDialog}>
-              <Pencil className="h-4 w-4 ml-2" />
-              إدارة الاشتراك
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => openSubDialog("trial")}
+              >
+                بدء تجربة 7 أيام
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => openSubDialog("paid")}
+              >
+                <Pencil className="h-4 w-4 ml-2" />
+                إدارة الاشتراك
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -334,22 +369,42 @@ export default function AcademyProfileClient({
             ) : (
               <p className="text-muted-foreground">لا توجد خطة</p>
             )}
-            {academy.saasPlanStartDate && (
+            {academy.isTrial && (
+              <p className="text-xs text-muted-foreground mt-2">
+                بداية التجربة:{" "}
+                {academy.trialStartedAt
+                  ? dayjs(academy.trialStartedAt).format("DD/MM/YYYY HH:mm")
+                  : "—"}
+                {" · "}
+                نهاية التجربة:{" "}
+                {trialEndDate
+                  ? dayjs(trialEndDate).format("DD/MM/YYYY HH:mm")
+                  : "—"}
+              </p>
+            )}
+            {academy.isTrial &&
+              (isTrialActive ? (
+                <p className="text-xs text-green-600 flex items-center gap-1 mt-1">
+                  <Calendar className="h-3 w-3" /> فترة تجريبية نشطة (7 أيام)
+                </p>
+              ) : (
+                <p className="text-xs text-red-600 flex items-center gap-1 mt-1">
+                  <AlertCircle className="h-3 w-3" /> انتهت الفترة التجريبية —
+                  الحساب للقراءة فقط
+                </p>
+              ))}
+            {!academy.isTrial && academy.saasPlanStartDate && (
               <p className="text-xs text-muted-foreground mt-2">
                 بداية الخطة:{" "}
                 {dayjs(academy.saasPlanStartDate).format("DD/MM/YYYY")}
               </p>
             )}
-            {academy.saasPlanEndDate && (
+            {!academy.isTrial && academy.saasPlanEndDate && (
               <p className="text-xs text-muted-foreground">
-                {isTrialActive ? (
-                  <span className="text-green-600 flex items-center gap-1">
-                    <Calendar className="h-3 w-3" /> فترة تجريبية تنتهي{" "}
-                    {dayjs(academy.saasPlanEndDate).format("DD/MM/YYYY")}
-                  </span>
-                ) : isExpired ? (
+                {isExpired ? (
                   <span className="text-red-600 flex items-center gap-1">
-                    <AlertCircle className="h-3 w-3" /> انتهت الفترة التجريبية
+                    <AlertCircle className="h-3 w-3" /> انتهى الاشتراك — الحساب
+                    للقراءة فقط
                   </span>
                 ) : (
                   <span className="flex items-center gap-1">
@@ -409,9 +464,13 @@ export default function AcademyProfileClient({
       <Dialog open={subDialog} onOpenChange={setSubDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>إدارة الاشتراك</DialogTitle>
+            <DialogTitle>
+              {subMode === "trial" ? "بدء فترة تجريبية" : "إدارة الاشتراك"}
+            </DialogTitle>
             <DialogDescription>
-              حدد خطة الاشتراك وفترة التفعيل لهذه الأكاديمية
+              {subMode === "trial"
+                ? "اختر خطة لتطبيق حدودها خلال فترة تجريبية لمدة 7 أيام"
+                : "حدد خطة الاشتراك وفترة التفعيل لهذه الأكاديمية"}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4" dir="rtl">
@@ -434,31 +493,33 @@ export default function AcademyProfileClient({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">تاريخ البداية</label>
-                <Input
-                  type="date"
-                  value={subForm.startDate}
-                  onChange={(e) =>
-                    setSubForm({ ...subForm, startDate: e.target.value })
-                  }
-                />
+            {subMode === "paid" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">تاريخ البداية</label>
+                  <Input
+                    type="date"
+                    value={subForm.startDate}
+                    onChange={(e) =>
+                      setSubForm({ ...subForm, startDate: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">تاريخ الانتهاء</label>
+                  <Input
+                    type="date"
+                    value={subForm.endDate}
+                    onChange={(e) =>
+                      setSubForm({ ...subForm, endDate: e.target.value })
+                    }
+                  />
+                </div>
               </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium">تاريخ الانتهاء</label>
-                <Input
-                  type="date"
-                  value={subForm.endDate}
-                  onChange={(e) =>
-                    setSubForm({ ...subForm, endDate: e.target.value })
-                  }
-                />
-              </div>
-            </div>
+            )}
           </div>
           <DialogFooter>
-            {academy.saasPlan && (
+            {subMode === "paid" && academy.saasPlan && (
               <Button
                 variant="destructive"
                 className="mr-auto"
@@ -473,9 +534,18 @@ export default function AcademyProfileClient({
             </Button>
             <Button
               onClick={handleSubscribe}
-              disabled={subSaving || !subForm.saasPlanId || !subForm.startDate || !subForm.endDate}
+              disabled={
+                subSaving ||
+                !subForm.saasPlanId ||
+                (subMode === "paid" &&
+                  (!subForm.startDate || !subForm.endDate))
+              }
             >
-              {subSaving ? "جاري الحفظ..." : "حفظ"}
+              {subSaving
+                ? "جاري الحفظ..."
+                : subMode === "trial"
+                  ? "بدء التجربة"
+                  : "حفظ"}
             </Button>
           </DialogFooter>
         </DialogContent>

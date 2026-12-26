@@ -2,10 +2,24 @@ import db from "@/lib/prisma";
 import SupervisorsViewer from "@/components/dashboard/supervisors/viewer";
 import { user } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { Role } from "@/types/user";
+import { getAcademyEntitlements } from "@/lib/entitlements";
 
 const SupervisorsPage = async () => {
   const currentUser = await user();
-  if (!currentUser) redirect("/login");
+  if (!currentUser || currentUser.role !== Role.Admin || !currentUser.academyId) {
+    redirect("/login");
+  }
+
+  const entitlements = await getAcademyEntitlements(currentUser.academyId);
+  if (!entitlements.features.has("supervisorManagement")) {
+    return (
+      <div className="p-6 text-center text-muted-foreground">
+        إدارة المشرفين متاحة في باقة Complete أو Enterprise. قم بالترقية
+        لاستخدام هذه الميزة.
+      </div>
+    );
+  }
 
   const supervisors = await db.supervisor.findMany({
     where: {

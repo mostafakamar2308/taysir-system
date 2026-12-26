@@ -404,7 +404,7 @@ export default function AcademiesClient({
                     setFormData({ ...formData, isFreeTrial: v === true })
                   }
                 />
-                <Label htmlFor="freeTrial">فترة تجريبية مجانية لمدة شهر</Label>
+                <Label htmlFor="freeTrial">تجربة 7 أيام بمساعدة الفريق</Label>
               </div>
             </div>
           </div>

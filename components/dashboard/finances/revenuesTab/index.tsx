@@ -35,6 +35,7 @@ interface RevenuesTabProps {
   year: number;
   month: number;
   students: { id: number; name: string | null }[];
+  canViewKpis: boolean;
 }
 
 // Keep KPICard sub-component
@@ -74,6 +75,7 @@ export default function RevenuesTab({
   year,
   month,
   students,
+  canViewKpis,
 }: RevenuesTabProps) {
   // Filters
   const [studentId, setStudentId] = useState<string>("all");
@@ -92,6 +94,11 @@ export default function RevenuesTab({
   }, []);
 
   const fetchData = useCallback(async () => {
+    if (!canViewKpis) {
+      setKpis(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await getRevenueKPIs(academyId, period, year, month, {
@@ -110,7 +117,15 @@ export default function RevenuesTab({
     } finally {
       setLoading(false);
     }
-  }, [academyId, period, year, month, studentIdNum, methodNum]);
+  }, [
+    academyId,
+    period,
+    year,
+    month,
+    studentIdNum,
+    methodNum,
+    canViewKpis,
+  ]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -156,7 +171,16 @@ export default function RevenuesTab({
         </Button>
       </div>
 
+      {!canViewKpis && (
+        <Card>
+          <CardContent className="p-4 text-sm text-muted-foreground">
+            مؤشرات الإيرادات المتقدمة متاحة في باقة Complete أو Enterprise.
+          </CardContent>
+        </Card>
+      )}
+
       {/* KPIs */}
+      {canViewKpis && (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {loading
           ? Array.from({ length: 4 }).map((_, i) => (
@@ -185,9 +209,10 @@ export default function RevenuesTab({
               </>
             )}
       </div>
+      )}
 
       {/* Breakdowns */}
-      {!loading && kpis && (
+      {canViewKpis && !loading && kpis && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Card>
             <CardHeader>

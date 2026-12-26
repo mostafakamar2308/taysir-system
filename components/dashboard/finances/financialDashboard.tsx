@@ -43,6 +43,9 @@ interface FinancialDashboardProps {
   month: number;
   onPayDue: () => void;
   onAddExpense: () => void;
+  canViewKpis: boolean;
+  canViewRevenueAnalytics: boolean;
+  canViewRetention: boolean;
 }
 
 // ---------- Sub-components ----------
@@ -214,6 +217,9 @@ export default function FinancialDashboard({
   month,
   onPayDue,
   onAddExpense,
+  canViewKpis,
+  canViewRevenueAnalytics,
+  canViewRetention,
 }: FinancialDashboardProps) {
   const [alerts, setAlerts] = useState<DashboardAlerts | null>(null);
   const [kpis, setKpis] = useState<DashboardKPIs | null>(null);
@@ -232,35 +238,41 @@ export default function FinancialDashboard({
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [
-        alertsRes,
-        kpisRes,
-        quarterRes,
-        timeRes,
-        retentionRes,
-        planRes,
-      ] = await Promise.all([
-        getDashboardAlerts(academyId, period, year, month),
-        getDashboardKPIs(academyId, period, year, month),
-        getQuarterlyKPIs(
-          academyId,
-          currentQuarter.year,
-          currentQuarter.quarter,
-        ),
-        getRevenueExpensesOverTime(academyId, period, year, month),
-        getSubscriptionRetention(academyId),
-        getPlanEfficiency(academyId, period, year, month),
-      ]);
+      const alertsRes = await getDashboardAlerts(
+        academyId,
+        period,
+        year,
+        month,
+      );
+      const kpisRes = canViewKpis
+        ? await getDashboardKPIs(academyId, period, year, month)
+        : null;
+      const quarterRes = canViewKpis
+        ? await getQuarterlyKPIs(
+            academyId,
+            currentQuarter.year,
+            currentQuarter.quarter,
+          )
+        : null;
+      const timeRes = canViewRevenueAnalytics
+        ? await getRevenueExpensesOverTime(academyId, period, year, month)
+        : null;
+      const retentionRes = canViewRetention
+        ? await getSubscriptionRetention(academyId)
+        : null;
+      const planRes = canViewRevenueAnalytics
+        ? await getPlanEfficiency(academyId, period, year, month)
+        : null;
       setAlerts(alertsRes.ok ? alertsRes.data ?? null : null);
-      setKpis(kpisRes.ok ? kpisRes.data ?? null : null);
-      setQuarterKpiData(quarterRes.ok ? quarterRes.data ?? null : null);
-      setChartData(timeRes.ok ? timeRes.data ?? [] : []);
+      setKpis(kpisRes?.ok ? kpisRes.data ?? null : null);
+      setQuarterKpiData(quarterRes?.ok ? quarterRes.data ?? null : null);
+      setChartData(timeRes?.ok ? timeRes.data ?? [] : []);
       setRetention(
-        retentionRes.ok
+        retentionRes?.ok
           ? retentionRes.data ?? { matrix: {}, cohortSizes: {} }
           : { matrix: {}, cohortSizes: {} },
       );
-      setPlanEff(planRes.ok ? planRes.data ?? [] : []);
+      setPlanEff(planRes?.ok ? planRes.data ?? [] : []);
     } catch (error) {
       console.error("Dashboard data error:", error);
     } finally {
@@ -273,6 +285,9 @@ export default function FinancialDashboard({
     currentQuarter.year,
     currentQuarter.quarter,
     year,
+    canViewKpis,
+    canViewRevenueAnalytics,
+    canViewRetention,
   ]);
 
   useEffect(() => {
@@ -345,18 +360,25 @@ export default function FinancialDashboard({
             </Button>
           </div>
         </div>
-        {loading
-          ? Array.from({ length: 7 }).map((_, i) => (
-              <Card key={i}>
-                <CardHeader className="pb-2">
-                  <Skeleton className="h-4 w-24" />
-                </CardHeader>
-                <CardContent>
-                  <Skeleton className="h-8 w-20" />
-                </CardContent>
-              </Card>
-            ))
-          : kpis && (
+        {!canViewKpis ? (
+          <Card>
+            <CardContent className="p-4 text-sm text-muted-foreground">
+              هذه المؤشرات متاحة في باقة Complete أو Enterprise. قم بالترقية
+              لعرض المؤشرات المالية المتقدمة.
+            </CardContent>
+          </Card>
+        ) : loading ? (
+          Array.from({ length: 7 }).map((_, i) => (
+            <Card key={i}>
+              <CardHeader className="pb-2">
+                <Skeleton className="h-4 w-24" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="h-8 w-20" />
+              </CardContent>
+            </Card>
+          ))
+        ) : kpis ? (
               <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                 <KpiCard
                   title="إجمالي الإيرادات"
@@ -388,61 +410,69 @@ export default function FinancialDashboard({
                   isCurrency={false}
                 />
               </div>
-            )}
+            ) : null}
       </div>
 
-      <QuarterlyKPIsSection
-        loading={loading}
-        quarterlyKPIs={quarterKpiData}
-        defaultCurrency={defaultCurrency}
-        year={year}
-        quarter={currentQuarter.quarter}
-      />
+      {canViewKpis && (
+        <QuarterlyKPIsSection
+          loading={loading}
+          quarterlyKPIs={quarterKpiData}
+          defaultCurrency={defaultCurrency}
+          year={year}
+          quarter={currentQuarter.quarter}
+        />
+      )}
 
-      {/* Revenue & Expenses Over Time Chart */}
-      <Card>
-        <CardHeader>
-          <CardTitle>الإيرادات والمصروفات عبر الزمن</CardTitle>
-        </CardHeader>
-        <CardContent className="h-80">
-          {loading ? (
-            <Skeleton className="h-full w-full" />
-          ) : (
-            <RevenueExpensesChart
-              data={chartData}
-              symbol={defaultCurrency.symbol}
-            />
-          )}
-        </CardContent>
-      </Card>
+      {canViewRevenueAnalytics && (
+        <>
+          {/* Revenue & Expenses Over Time Chart */}
+          <Card>
+            <CardHeader>
+              <CardTitle>الإيرادات والمصروفات عبر الزمن</CardTitle>
+            </CardHeader>
+            <CardContent className="h-80">
+              {loading ? (
+                <Skeleton className="h-full w-full" />
+              ) : (
+                <RevenueExpensesChart
+                  data={chartData}
+                  symbol={defaultCurrency.symbol}
+                />
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
 
-      {/* Retention Matrix */}
-      <Card>
-        <CardHeader>
-          <CardTitle>مصفوفة الاحتفاظ بالاشتراكات</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <Skeleton className="h-40 w-full" />
-          ) : (
-            <RetentionMatrix data={retention} />
-          )}
-        </CardContent>
-      </Card>
+      {canViewRetention && (
+        <Card>
+          <CardHeader>
+            <CardTitle>مصفوفة الاحتفاظ بالاشتراكات</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <Skeleton className="h-40 w-full" />
+            ) : (
+              <RetentionMatrix data={retention} />
+            )}
+          </CardContent>
+        </Card>
+      )}
 
-      {/* Plan Efficiency Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>كفاءة الخطط</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <Skeleton className="h-40 w-full" />
-          ) : (
-            <PlanEfficiencyTable data={planEff} />
-          )}
-        </CardContent>
-      </Card>
+      {canViewRevenueAnalytics && (
+        <Card>
+          <CardHeader>
+            <CardTitle>كفاءة الخطط</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <Skeleton className="h-40 w-full" />
+            ) : (
+              <PlanEfficiencyTable data={planEff} />
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

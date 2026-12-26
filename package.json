@@ -17,6 +17,7 @@
     "worker": "tsx worker/whatsapp.ts",
     "export:academy": "tsx scripts/exportAcademyToExcel.ts",
     "sync:whatsapp-webhooks": "tsx scripts/syncWhatsappWebhooks.ts",
+    "migrate:entitlements": "tsx scripts/migrateAcademyEntitlements.ts",
     "check:push": "tsx scripts/checkPushConfig.ts",
     "test:recurring": "tsx scripts/testRecurringScheduling.ts",
     "test": "vitest run",

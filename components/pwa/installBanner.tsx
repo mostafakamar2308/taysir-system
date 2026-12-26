@@ -14,7 +14,7 @@ const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-export default function InstallBanner() {
+export default function InstallBanner({ enabled = true }: { enabled?: boolean }) {
   const t = useTranslations("InstallBanner");
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -24,7 +24,7 @@ export default function InstallBanner() {
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    if (ios) return;
+    if (!enabled || ios) return;
 
     const onBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -40,8 +40,9 @@ export default function InstallBanner() {
       window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
-  }, [ios]);
+  }, [enabled, ios]);
 
+  if (!enabled) return null;
   const show = ios || deferredPrompt !== null;
   if (!show || dismissed) return null;
 

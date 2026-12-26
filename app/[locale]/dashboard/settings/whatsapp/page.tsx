@@ -4,6 +4,7 @@ import { user } from "@/lib/auth";
 import db from "@/lib/prisma";
 import { Role } from "@/types/user";
 import { redirect } from "next/navigation";
+import { getAcademyEntitlements } from "@/lib/entitlements";
 
 export default async function Page() {
   const currentUser = await user();
@@ -17,7 +18,7 @@ export default async function Page() {
 
   const academyId = currentUser.academyId;
 
-  const [students, tutors] = await Promise.all([
+  const [students, tutors, entitlements] = await Promise.all([
     db.student.findMany({
       where: { academyId },
       select: {
@@ -34,11 +35,13 @@ export default async function Page() {
         user: { select: { name: true, phone: true } },
       },
     }),
+    getAcademyEntitlements(academyId),
   ]);
 
   return (
     <div className="flex flex-col items-center justify-center h-full">
       <WhatsAppConnect />
+      {entitlements.features.has("bulkMessages") && (
       <BulkMessagePanel
         students={students.map((t) => ({
           id: t.id,
@@ -53,6 +56,7 @@ export default async function Page() {
           active: t.active,
         }))}
       />
+      )}
     </div>
   );
 }

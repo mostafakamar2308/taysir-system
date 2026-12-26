@@ -74,6 +74,7 @@ interface FinancesClientProps {
   }[];
   defaultCurrency: { code: string; symbol: string; name: string };
   costCenters: { id: number; title: string }[];
+  features: string[];
 }
 
 type PeriodType = "all" | "year" | "month";
@@ -85,7 +86,12 @@ export default function FinancesClient({
   students,
   costCenters,
   tutors,
+  features,
 }: FinancesClientProps) {
+  const featureSet = useMemo(() => new Set(features), [features]);
+  const canViewKpis = featureSet.has("financialKpis");
+  const canViewRevenueAnalytics = featureSet.has("revenueExpenseAnalytics");
+  const canViewRetention = featureSet.has("retentionMetrics");
   const [showPayDue, setShowPayDue] = useState(false);
   const [showAddExpense, setShowAddExpense] = useState(false);
 
@@ -235,6 +241,9 @@ export default function FinancesClient({
             month={selectedMonth}
             onPayDue={() => setShowPayDue(true)}
             onAddExpense={() => setShowAddExpense(true)}
+            canViewKpis={canViewKpis}
+            canViewRevenueAnalytics={canViewRevenueAnalytics}
+            canViewRetention={canViewRetention}
           />
         </TabsContent>
 
@@ -246,6 +255,7 @@ export default function FinancesClient({
             year={selectedYear}
             month={selectedMonth}
             students={students}
+            canViewKpis={canViewKpis}
           />
         </TabsContent>
 

@@ -77,6 +77,9 @@ export default async function AcademyProfilePage({
           : null,
         saasPlanStartDate: academy.saasPlanStartDate,
         saasPlanEndDate: academy.saasPlanEndDate,
+        isTrial: academy.isTrial,
+        trialStartedAt: academy.trialStartedAt,
+        trialEndsAt: academy.trialEndsAt,
       }}
       academyId={academy.id}
       featureUsage={featureUsage.map((u) => ({

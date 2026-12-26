@@ -5,6 +5,7 @@ import { StudentStatus } from "@/types/student";
 import { SubscriptionStatus } from "@/types/subscription";
 import dayjs from "@/lib/dayjs";
 import { setAuthToken } from "./auth";
+import { PLAN_ENTITLEMENTS } from "@/lib/entitlements";
 
 /**
  * A seeded, isolated academy ("TEST-<timestamp>") used by one test file.
@@ -22,6 +23,7 @@ export interface TestUser {
 
 export interface TestWorld {
   academyId: number;
+  saasPlanId: number;
   currencyId: number;
   admin: TestUser;
   supervisorId: number;
@@ -53,6 +55,18 @@ export async function seed(): Promise<TestWorld> {
   const currency = await db.currency.create({
     data: { code: `TST${Date.now() % 100000}`, name: "TEST CURRENCY", symbol: "T" },
   });
+  const saasPlan = await db.saasPlan.create({
+    data: {
+      name: `Complete-${stamp}`,
+      tier: "complete",
+      dollarPrice: 30,
+      egyptianPrice: 1499,
+      maxStudents: 50,
+      maxTutors: 10,
+      billingPeriod: 30,
+      features: [...PLAN_ENTITLEMENTS.complete.features],
+    },
+  });
   const academy = await db.academy.create({
     data: {
       name: academyName,
@@ -60,6 +74,9 @@ export async function seed(): Promise<TestWorld> {
       maxStudents: 50,
       primaryColor: "#3b82f6",
       defaultCurrencyId: currency.id,
+      saasPlanId: saasPlan.id,
+      saasPlanStartDate: dayjs().subtract(1, "day").toDate(),
+      saasPlanEndDate: dayjs().add(30, "day").toDate(),
     },
   });
   await db.academySettings.create({
@@ -176,6 +193,7 @@ export async function seed(): Promise<TestWorld> {
 
   return {
     academyId: academy.id,
+    saasPlanId: saasPlan.id,
     currencyId: currency.id,
     admin,
     supervisorId: supervisor.id,
@@ -217,7 +235,7 @@ export async function seed(): Promise<TestWorld> {
 }
 
 export async function cleanupWorld(w: TestWorld): Promise<void> {
-  const { academyId, currencyId } = w;
+  const { academyId, saasPlanId, currencyId } = w;
   const userIds = [
     w.admin.userId,
     w.supervisorUserId,
@@ -263,6 +281,7 @@ export async function cleanupWorld(w: TestWorld): Promise<void> {
       data: { defaultCurrencyId: null },
     });
     await db.academy.delete({ where: { id: academyId } });
+    await db.saasPlan.deleteMany({ where: { id: saasPlanId } });
     await db.currency.delete({ where: { id: currencyId } });
 
     await db.user.deleteMany({ where: { id: { in: userIds } } });

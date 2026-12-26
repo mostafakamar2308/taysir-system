@@ -3,6 +3,7 @@ import FinancesClient from "@/components/dashboard/finances/viewer";
 import { user } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { Role } from "@/types/user";
+import { getAcademyEntitlements } from "@/lib/entitlements";
 
 export default async function FinancesPage() {
   const currentUser = await user();
@@ -10,8 +11,15 @@ export default async function FinancesPage() {
     redirect("/login");
   const { academyId } = currentUser;
 
-  const [academy, students, tutors, plans, currencies, costCenters] =
-    await Promise.all([
+  const [
+    academy,
+    students,
+    tutors,
+    plans,
+    currencies,
+    costCenters,
+    entitlements,
+  ] = await Promise.all([
       db.academy.findUnique({
         where: { id: academyId },
         include: { defaultCurrency: true },
@@ -29,6 +37,7 @@ export default async function FinancesPage() {
       }),
       db.currency.findMany(),
       db.costCenter.findMany(),
+      getAcademyEntitlements(academyId),
     ]);
 
   if (!academy || !academy.defaultCurrency) {
@@ -53,6 +62,7 @@ export default async function FinancesPage() {
       plans={plans}
       currencies={currencies}
       costCenters={costCenters}
+      features={[...entitlements.features]}
       defaultCurrency={{
         code: defaultCurrency.code,
         symbol: defaultCurrency.symbol,

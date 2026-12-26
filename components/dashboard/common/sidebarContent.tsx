@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/collapsible";
 import { ChevronDown } from "lucide-react";
 import { useAuth } from "@/lib/contexts/auth";
+import { Role } from "@/types/user";
 import { getSidebarGroups } from "@/lib/routes";
 
 interface SidebarContentProps {
@@ -31,7 +32,31 @@ export default function SidebarContent({ onItemClick }: SidebarContentProps) {
   if (!user) return null;
 
   const locale = currentPath.split("/")[1] || "ar";
-  const sidebarGroups = getSidebarGroups(user.role, locale);
+  const allGroups = getSidebarGroups(user.role, locale);
+  const features = new Set(user.features ?? []);
+  const itemFeature = (url: string): string | string[] | null => {
+    if (url.includes("/dashboard/chat")) {
+      return ["internalDirectChat", "groupChat"];
+    }
+    if (url.includes("/dashboard/supervisors")) return "supervisorManagement";
+    if (url.includes("/dashboard/analytics")) return "revenueExpenseAnalytics";
+    if (url.includes("/settings/currencies")) return "multiCurrencySupport";
+    if (url.includes("/dashboard/admin/usage")) return "financialKpis";
+    return null;
+  };
+  const sidebarGroups = allGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (user.role === Role.SuperAdmin || !user.features) return true;
+        const required = itemFeature(item.url);
+        if (!required) return true;
+        return Array.isArray(required)
+          ? required.some((f) => features.has(f))
+          : features.has(required);
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
 
   const isActive = (path: string) => currentPath === path;
 

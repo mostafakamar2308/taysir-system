@@ -65,7 +65,13 @@ interface User {
   role: number;
 }
 
-export default function ProfileClient({ user }: { user: User }) {
+export default function ProfileClient({
+  user,
+  canUsePushNotifications,
+}: {
+  user: User;
+  canUsePushNotifications: boolean;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [name, setName] = useState(user.name);
@@ -225,7 +231,16 @@ export default function ProfileClient({ user }: { user: User }) {
       </Card>
 
       {/* Browser push opt-in */}
-      <NotificationSettingsCard />
+      {canUsePushNotifications ? (
+        <NotificationSettingsCard />
+      ) : (
+        <Card>
+          <CardContent className="p-4 text-sm text-muted-foreground">
+            إشعارات المتصفح متاحة في باقة Complete أو Enterprise. قم بالترقية
+            لاستخدام هذه الميزة.
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 # PROJECT_MAP — Academiyati (Quran Academy Management System)
 
-> Living document, verified against the codebase on **Sep 29, 2026**.
+> Living document, verified against the codebase on **Sep 29, 2026**; P0
+> authorization/correctness/copy verification updated **Dec 26, 2026**.
 > Every feature row in `[FEATURE_MAP]` maps to live code. When you add a
 > feature, add a row there *and* to `[OPPORTUNITIES]` if it's not yet built.
 
@@ -27,7 +28,7 @@ WhatsApp-driven communication — from one Arabic RTL web app (PWA).
 | Academy Admin | 1 · The customer | `/dashboard/*` | Everything: students, money in/out, tutor quality, ops |
 | Supervisor | 2 · Academy staff | `/dashboard/supervisor/*` | Tutor/class quality, attendance, reports |
 | Tutor | 3 · Contractor | `/dashboard/tutor/*` | Own schedule, students, homework, pay, zoom |
-| Student / parent | 4 · End user | `/dashboard/student/*` | Classes, homework, grades, recordings, chat |
+| Student | 4 · End user | `/dashboard/student/*` | Classes, homework, grades, recordings, chat |
 | Lead | external · prospect | landing → whatsapp | Trial/apply |
 
 ---
@@ -37,9 +38,12 @@ WhatsApp-driven communication — from one Arabic RTL web app (PWA).
 ### Business domain
 Multi-tenant academy management. A **SuperAdmin** manages Academies; each
 Academy has an **Admin**, **Supervisors**, **Tutors** and **Students**. A
-platform **SaaS plan** caps an academy's students/tutors. Academies use
-**WhatsApp** (Evolution API) for messaging/leads and **Zoom** for live
-sessions. Primary language Arabic, RTL.
+platform **SaaS plan** defines an academy's student/tutor caps (atomic
+enforcement remains P0-B; the public offer is Management, Complete, Enterprise,
+with White Label removed from public surfaces). Academies use **WhatsApp**
+(Evolution API) for messaging/leads and **Zoom** for live sessions. Primary
+language Arabic, RTL. No parent login/portal exists; guardian contacts and
+monthly guardian reports remain P1-B.
 
 ### Financial model (current, Subscription-based — verified)
 - **SaaS** — `SaasPlan` (name, Dollar/Egyptian price, `maxStudents`,
@@ -86,7 +90,7 @@ trial-promotes → WhatsApp reminders (every 30 min) → report/recording remind
 | Feature | Who | User benefit | Business value | Refs |
 |---|---|---|---|---|
 | Academy management + SaaS tiers (`SaasPlan`: caps, prices, billing period) | SuperAdmin | One console for all customers | Tier caps force upsells; MRR | `dashboard/admin/academies`, `actions/academy.ts` |
-| Public landing + lead capture form | Prospect | Instant signup path | Defines the funnel | `components/landing/*`, `app/[locale]/page.tsx` |
+| Public landing + lead capture form | Prospect | Sales-assisted interest path | Defines the funnel | `components/landing/*`, `app/[locale]/page.tsx` |
 | Lead scoring (A/B/C by teacher count, C auto-rejected) + instant WhatsApp to lead & academy + email to admin | SuperAdmin/Admin | Deals arrive on WhatsApp pre-qualified | No sales team needed to triage | `actions/lead.ts`, `worker/whatsapp.ts` |
 | Platform currencies | SuperAdmin | Works across markets | Multi-country SaaS | `actions/currency.ts` |
 
@@ -124,7 +128,7 @@ trial-promotes → WhatsApp reminders (every 30 min) → report/recording remind
 |---|---|---|---|---|
 | Tutor auto-attendance vs **supervisor review that is never overwritten** | Supervisor/Admin | Trustworthy conduct record | Quality control = the "why us" story | `tutorAttendance`, `supervisor/*` |
 | Per-session reports (rating 1–5 + outcomes/strengths/weaknesses/next goals) | Tutor/Admin | Structure for every lesson | Reusable training data | `sessionReports.ts`, `SessionDetailPanel` |
-| Weekly progress reports (+ optional PDF), notified via push + WhatsApp | Tutor/Student/Admin | Parents see progress | Proof of value → renewals | `studentReports/**` |
+| Weekly progress reports (+ optional PDF), notified via push + WhatsApp | Tutor/Student/Admin | Student progress is documented | Proof of value → renewals | `studentReports/**` |
 | Homework: assignment + file, student solution, grading + feedback, notify on both | Tutor/Student | Full homework loop in-app | Less churn from "no follow-up" | `assignments.ts`, `homeworkSolution.ts` |
 
 ### 6 · Money (Finance)
@@ -173,7 +177,7 @@ trial-promotes → WhatsApp reminders (every 30 min) → report/recording remind
 | 6 | **Academy profit reports** (profit per method/cost center over time) | The headline number owners brag about | M | 🔲 |
 | 7 | **Fix the 3 critical defects** in `FEATURES.md` §9 | The webhook fall-through was real and is fixed. The other two were misdiagnoses and are corrected in the docs; the genuine push defect (unprompted permission) is fixed with an explicit opt-in control | S | ✅ done Sep 29 2026 |
 | 8 | **Complete the `en` locale** (dashboard, finances, plans, supervisors, session-management + all WhatsApp templates are hardcoded Arabic) | Removes a real demo risk for non-Arabic prospects; today an English demo shows Arabic | M | 🟠 partial |
-| 9 | **Wire up the remaining orphaned server actions** — `changePlan`, `resolvePayment`, `updateExpenseStatus`, `deleteExpense`, `deleteSolution`, `addTutorNote`, `updateRecurringSchedule`, `skipRecurringDate`, `unskipRecurringDate` | Most are genuinely useful capabilities (one-off plan changes, pushing subscription dates, skipping a recurring week) that are built but unreachable | S–M | 🔲 backend done, no UI |
+| 9 | **Wire up the remaining orphaned server actions** — `deleteSolution`, `getTutorSessionsForMonth`, `updateRecurringSchedule`, `skipRecurringDate`, `unskipRecurringDate` | Some are genuinely useful capabilities (skipping a recurring week) that are built but unreachable | S–M | 🔲 backend done, no UI |
 
 ---
 
@@ -279,38 +283,41 @@ scripts/            exportAcademyToExcel, resetAcademy, backfillUsernames,
 - ✅ **`assertWhatsappReady` — was a misdiagnosis.** It aborted correctly, because
   `fail()` throws. The misleading `asserts` signature was replaced with an explicit
   `isWhatsappReady` guard. Opportunity #7.
+- ⚠️ **P0-B entitlements/trial lifecycle/capacity enforcement is not implemented.**
+  Public copy now describes Management/Complete/Enterprise, 7-day assisted trials,
+  and read-only expiry terms, and `createAcademy` uses a fixed 7-day trial end date.
+  What remains open: persisted entitlement/trial state, feature gating, expired-trial
+  read-only enforcement, owner expiry reminders, and atomic student/tutor capacity
+  checks. Do not market those behaviors as shipped until P0-B lands.
 - 🔲 **Zoom is a manual link by decision, not a gap.** The direct Zoom integration
   (OAuth + automatic meeting creation) was paused over contract issues with Zoom.
-  Sessions use a pasted per-tutor or per-session link. The landing-page claim was
-  corrected to match; the public `/zoom` guide is still out of date and
-  `lib/zoom.ts` + the OAuth callback route are now dead code.
-- 🔲 **Orphaned server actions with no UI caller:** `changePlan`,
-  `resolvePayment`, `updateExpenseStatus`, `deleteExpense`, `deleteSolution`,
-  `addTutorNote`, `getTutorSessionsForMonth`, `updateRecurringSchedule`,
-  `skipRecurringDate`, `unskipRecurringDate`. `subscribeToPush` and
-  `unsubscribeFromPush` are no longer orphaned — they are now called by the
-  notification opt-in control. Opportunity #9.
+  Sessions use a pasted per-tutor or per-session link. Landing copy was corrected and
+  the public `/zoom` lead claim was softened; the guide still documents the old OAuth
+  steps and `lib/zoom.ts` + the OAuth callback route remain dead code.
+- 🔲 **Remaining orphaned server actions with no verified UI caller:**
+  `deleteSolution` (`actions/homeworkSolution.ts`), `getTutorSessionsForMonth`
+  (`actions/tutor.ts`), `updateRecurringSchedule`, `skipRecurringDate`,
+  `unskipRecurringDate` (`actions/recurringSchedule.ts`). `subscribeToPush` /
+  `unsubscribeFromPush` should be rechecked against the route-based opt-in flow.
 - 🔲 **Tutor bulk actions unreachable** — the `BulkActionsBar` in
   `components/dashboard/tutors/viewer.tsx:255-261` is commented out, so the wired
   selection state does nothing. Do not claim tutor bulk operations.
-- ❌ **`/dashboard/supervisors` has no role gate** — any authenticated user can list
-  supervisors and tutors and call `toggleSupervisorActive`.
-- ⚠️ **Zoom is a manual link by decision** — see `[OPPORTUNITIES]` #2. The public `/zoom` page
-  documents an OAuth flow the app does not implement.
-- ⚠️ **Duplicate action implementations with divergent behaviour:**
-  `gradeSolution` (assignments vs homeworkSolution — one notifies, one doesn't),
-  `createExpense`/`updateExpense` (expense.ts vs finances.ts), `renewSubscription`
-  (student.ts vs studentFinances.ts).
+- ✅ **`/dashboard/supervisors` role/tenant gate fixed in P0-A** — now requires
+  `Role.Admin` with `academyId` and scopes supervisor/tutor queries to that academy.
+- ⚠️ **Zoom is a manual link by decision** — see `[OPPORTUNITIES]` #2. The public
+  `/zoom` page still describes an OAuth flow the app does not implement.
+- ✅ **Duplicate action implementations resolved in P0-C:** `actions/expense.ts` was
+  removed in favor of `actions/finances.ts`; `renewSubscription` now lives only in
+  `actions/studentFinances.ts`; `gradeSolution` now has one canonical implementation
+  in `actions/assignments.ts`; student portal aggregation uses all active group
+  subscriptions (`lib/studentPortal.ts`) rather than `groupMemberships[0]`.
 - ⚠️ **English locale only partially translated** — the `Dashboard` namespace is
   translated, but `/dashboard/finances`, `/plans`, `/supervisors`,
   `/session-management` and all WhatsApp templates are hardcoded Arabic. Actions
   also `revalidatePath("/ar/…")` only, so `en` can serve stale pages.
   Opportunity #8.
-- ✅ Server actions migrated to Subscription model: `changePlan`, `recordPayment`,
-  `renewSubscription`, `resolvePayment` (`actions/student.ts`); finances family
-  (`getSubscriptionRetention`, `getPlanEfficiency`, `getRevenueKPIs`,
-  `getRenewalSubscriptions`, `createRevenueForSubscription`, `getSalaryData`,
-  `payTutor`, `payStudentMonthly`).
+- ✅ Core subscription/finance actions are migrated to the Subscription model,
+  including the `actions/finances.ts` family used by the current dialogs.
 - ⚠️ `creditBalance` top-up is read/refund-side only; direct "add credit" +
   student self-service purchase not built (opportunity #3).
 - 🟠 Cron reminders reference `zoomUrl` (renamed field) — uses `Session.recordingLink`

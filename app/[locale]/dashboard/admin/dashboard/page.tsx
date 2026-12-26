@@ -53,7 +53,13 @@ export default async function AdminDashboardPage() {
     };
   }).reverse();
 
-  const [monthlyRevenue, nearEndAcademies, academiesExceeding, recentAcademies] =
+  const [
+    monthlyRevenue,
+    nearEndAcademies,
+    expiredTrials,
+    academiesExceeding,
+    recentAcademies,
+  ] =
     await Promise.all([
       Promise.all(
         last6Months.map(async ({ month, start, end }) => {
@@ -76,10 +82,22 @@ export default async function AdminDashboardPage() {
       db.academy
         .findMany({
           where: {
-            saasPlanEndDate: {
-              gte: new Date(),
-              lte: dayjs().add(7, "day").toDate(),
-            },
+            OR: [
+              {
+                isTrial: true,
+                trialEndsAt: {
+                  gte: new Date(),
+                  lte: dayjs().add(7, "day").toDate(),
+                },
+              },
+              {
+                isTrial: false,
+                saasPlanEndDate: {
+                  gte: new Date(),
+                  lte: dayjs().add(7, "day").toDate(),
+                },
+              },
+            ],
           },
           include: {
             admin: { include: { user: true } },
@@ -92,7 +110,32 @@ export default async function AdminDashboardPage() {
             name: a.name,
             adminName: a.admin?.user.name || null,
             adminPhone: a.admin?.user.phone || null,
-            endDate: a.saasPlanEndDate,
+            endDate: a.isTrial ? a.trialEndsAt : a.saasPlanEndDate,
+            planName: a.isTrial
+              ? `تجربة — ${a.saasPlan?.name || "بدون خطة"}`
+              : a.saasPlan?.name || null,
+            isTrial: a.isTrial,
+          })),
+        ),
+      db.academy
+        .findMany({
+          where: {
+            isTrial: true,
+            trialEndsAt: { lt: new Date() },
+          },
+          include: {
+            admin: { include: { user: true } },
+            saasPlan: true,
+          },
+          orderBy: { trialEndsAt: "desc" },
+        })
+        .then((academies) =>
+          academies.map((a) => ({
+            id: a.id,
+            name: a.name,
+            adminName: a.admin?.user.name || null,
+            adminPhone: a.admin?.user.phone || null,
+            trialEndsAt: a.trialEndsAt,
             planName: a.saasPlan?.name || null,
           })),
         ),
@@ -166,6 +209,7 @@ export default async function AdminDashboardPage() {
       }}
       monthlyRevenue={monthlyRevenue}
       nearEndAcademies={nearEndAcademies}
+      expiredTrials={expiredTrials}
       academiesExceeding={academiesExceeding}
       recentAcademies={recentAcademies}
     />
